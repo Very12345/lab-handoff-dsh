@@ -1,0 +1,35 @@
+{
+  "_说明": "复制成 config.json 再填。留空的项就是没启用，网关不会假装发出去。",
+  "baseUrl": "http://127.0.0.1:8787",
+  "defaultPackage": "sample/round-01.handoff.json",
+
+  "_notifyToken": "给插件调用 /im/notify 时用的共享密钥；插件侧对应 HANDOFF_IM_TOKEN",
+  "notifyToken": "",
+
+  "feishu": {
+    "appId": "",
+    "appSecret": "",
+    "_verificationToken": "飞书开发者后台 → 事件订阅 → Verification Token",
+    "verificationToken": "",
+    "apiBase": "https://open.feishu.cn"
+  },
+
+  "qq": {
+    "_token": "QQ 机器人 AppID+Token 换来的 access token（或沙箱 token）",
+    "token": "",
+    "apiBase": "https://api.sgroup.qq.com"
+  },
+
+  "wechat": {
+    "_token": "自定义共享密钥，放在回调 body.token 或 X-Handoff-Signature 里",
+    "token": "",
+    "_webhook": "企业微信/群机器人/clawbot 的 webhook 地址",
+    "webhook": ""
+  },
+
+  "_actors": "把 IM 账号绑到署名上：只有登记过的人点按钮才会改包",
+  "actors": {
+    "ou_xxxxxxxxxxxxxxxx": { "id": "lin", "name": "林澄", "role": "submitter" },
+    "ou_yyyyyyyyyyyyyyyy": { "id": "zhou", "name": "周牧", "role": "reviewer" }
+  }
+}

@@ -1,0 +1,50 @@
+{
+ "source": "qrcode@1.5 (npm) 字节模式，掩码取参考实现",
+ "fixtures": [
+  {
+   "text": "http://192.168.31.24:8787/web/index.html?cloud=eyJ2IjoxLCJvd25lciI6ImRlbW8tdXNlciIsInJlcG8iOiJsYWItbm90ZXMtcHJpdmF0ZSIsImJyYW5jaCI6Im1haW4iLCJkaXIiOiJoYW5kb2ZmcyJ9",
+   "level": "L",
+   "version": 8,
+   "mask": 3,
+   "size": 49,
+   "sha256": "1cfe1ea175bbf3857fcf0e979b0e274bf5bea38f5a4b2306335bcd8d1b1fc44f",
+   "matchesMine": true
+  },
+  {
+   "text": "https://example.org/web/index.html?cloud=abc",
+   "level": "L",
+   "version": 3,
+   "mask": 6,
+   "size": 29,
+   "sha256": "c29a7a2c984819acb4571d7f6dd8abfe1ddbfd730a57e73badb398b65d7acc0f",
+   "matchesMine": true
+  },
+  {
+   "text": "实验接力 · 配对",
+   "level": "L",
+   "version": 2,
+   "mask": 2,
+   "size": 25,
+   "sha256": "0abeefa741443c6060c18a27f9b0ef6bb5c17cf439cc84238d421f60ed1c5a28",
+   "matchesMine": true
+  },
+  {
+   "text": "HELLO",
+   "level": "L",
+   "version": 1,
+   "mask": 3,
+   "size": 21,
+   "sha256": "eea957f1f35505469c36db756d585873cce95b7b13c387f5fcac468dfa9e40d7",
+   "matchesMine": true
+  },
+  {
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "level": "L",
+   "version": 5,
+   "mask": 0,
+   "size": 37,
+   "sha256": "8329f9290d7ddd42f689b11d49a87d8bfd8f0f431685f76b1392a6d5bad9bc6d",
+   "matchesMine": true
+  }
+ ]
+}

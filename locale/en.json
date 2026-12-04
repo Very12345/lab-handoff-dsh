@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Lab handoff",
+    "description": "Hand one round of results to a collaborator offline: export parameters, results, evidence and open review items, import the reply, and check signed decisions item by item.",
+    "detail": "docs/DETAIL.md"
+  }
+}

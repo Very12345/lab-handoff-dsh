@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>实验接力 · 离线双人交接工作台</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要内容</a>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" data-icon="handoff"></span>
+        <div class="brand-text">
+          <h1>实验接力</h1>
+          <p>离线双人交接 · 不联网也能核对</p>
+        </div>
+      </div>
+
+      <div class="pkgbar" id="pkgbar" aria-live="polite">
+        <span class="badge" id="statusBadge" data-status="none">未载入</span>
+        <span class="pkgid mono" id="pkgId">—</span>
+        <span class="pkgmeta" id="pkgMeta"></span>
+      </div>
+
+      <div class="topactions">
+        <div class="segmented" role="group" aria-label="当前身份">
+          <button type="button" data-role="submitter" class="seg on" aria-pressed="true">提交方</button>
+          <button type="button" data-role="reviewer" class="seg" aria-pressed="false">复核方</button>
+        </div>
+        <button type="button" class="btn" id="btnImport" data-icon="import" title="导入交接包 (I)"><span class="btn-text">导入</span></button>
+        <button type="button" class="btn btn-primary" id="btnExport" data-icon="export" title="导出当前交接包 (E)"><span class="btn-text">导出</span></button>
+        <button type="button" class="btn" id="btnBrief" data-icon="brief" title="导出 Markdown 简报" aria-label="导出简报"><span class="btn-text">简报</span></button>
+        <button type="button" class="btn btn-quiet" id="btnHelp" data-icon="keyboard" aria-label="快捷键说明" title="快捷键 (?)"></button>
+      </div>
+    </header>
+
+    <main class="layout" id="main">
+      <aside class="rail" aria-label="交接状态">
+        <details class="rail-block" data-fold="rail-status" data-keep-open>
+          <summary class="eyebrow" data-icon="handoff">交接状态</summary>
+          <p class="status-word" id="railStatus">未载入</p>
+          <dl class="facts" id="railFacts"></dl>
+        </details>
+
+        <details class="rail-block" id="railProgressBlock" data-fold="rail-progress" data-keep-open>
+          <summary class="eyebrow" data-icon="list">复核进度</summary>
+          <div class="progress-line">
+            <span id="railCount">—</span>
+            <span class="progress-track"><span class="progress-fill" id="railBar"></span></span>
+          </div>
+          <ul class="reqlist" id="railReqList"></ul>
+        </details>
+
+        <details class="rail-block" data-fold="rail-archive" data-fold-mobile>
+          <summary class="eyebrow" data-icon="archive">记录档案</summary>
+          <ol class="archive" id="archiveList"></ol>
+          <p class="hint" id="archiveHint">导入或编辑后，各版本会留在这里，可随时回看。</p>
+        </details>
+
+        <details class="rail-block" data-fold="rail-sign" data-fold-mobile>
+          <summary class="eyebrow" data-icon="sign">署名</summary>
+          <label class="field">
+            <span>提交方</span>
+            <input id="nameSubmitter" autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>复核方</span>
+            <input id="nameReviewer" autocomplete="off" spellcheck="false" />
+          </label>
+          <p class="hint">署名会写进每条记录，签名绑定姓名与内容。</p>
+        </details>
+
+        <details class="rail-block" data-fold="rail-cloud" data-fold-mobile>
+          <summary class="eyebrow" data-icon="cloud">云端 · GitHub 私有仓库</summary>
+          <div id="cloudPanel"></div>
+        </details>
+
+        <details class="rail-block rail-demo" data-fold="rail-demo" data-fold-mobile>
+          <summary class="eyebrow" data-icon="demo">演示与设置</summary>
+          <button type="button" class="btn btn-block" id="btnSampleA" data-icon="demo">载入演示 A · 待复核</button>
+          <button type="button" class="btn btn-block" id="btnSampleB" data-icon="demo">载入演示 B · 已回执</button>
+          <button type="button" class="btn btn-block" id="btnSampleC" data-icon="demo">载入演示 C · 另一份材料</button>
+          <p class="hint">样例为虚构数据，仅用于验证交接流程，不代表任何真实实验结论。</p>
+        </details>
+      </aside>
+
+      <section class="content" id="content" aria-label="交接内容">
+        <div class="banner-slot" id="bannerSlot"></div>
+        <div id="contentBody"></div>
+      </section>
+
+      <aside class="thread" id="thread" aria-label="讨论与决策">
+        <div class="thread-head">
+          <h2>讨论与决策</h2>
+          <span class="count" id="threadCount">0</span>
+        </div>
+        <div class="thread-list" id="threadList"></div>
+        <form class="composer" id="composer" autocomplete="off">
+          <div class="composer-who">
+            <span id="composerWho">—</span>
+            <span class="composer-hint">Ctrl+Enter 发送</span>
+          </div>
+          <div class="quickphrases" id="quickPhrases"></div>
+          <textarea id="composerText" rows="2" placeholder="写下你的判断或追问…" aria-label="新增记录"></textarea>
+          <div class="composer-actions">
+            <label class="select-mini" id="ackWrap" hidden>
+              类型
+              <select id="commentKind">
+                <option value="comment">评论</option>
+                <option value="ack">确认收尾</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary" id="btnSend">署名发送</button>
+          </div>
+        </form>
+      </aside>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="qrDialog" class="dialog">
+    <form method="dialog">
+      <h2>手机配对</h2>
+      <div class="qrbox" id="qrBox"></div>
+      <p class="dialog-note" id="qrNote"></p>
+      <div class="dialog-actions"><button class="btn" value="close">关闭</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="helpDialog" class="dialog">
+    <form method="dialog">
+      <h2>快捷键与说明</h2>
+      <dl class="keys">
+        <div><dt><kbd>I</kbd></dt><dd>导入交接包</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>导出交接包</dd></div>
+        <div><dt><kbd>Alt</kbd>+<kbd>1</kbd> / <kbd>2</kbd></dt><dd>切换提交方 / 复核方身份</dd></div>
+        <div><dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>发送讨论记录</dd></div>
+        <div><dt><kbd>?</kbd></dt><dd>打开本说明</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>关闭面板</dd></div>
+      </dl>
+      <p class="dialog-note">所有操作都在本机完成：交接包就是一份 JSON，可以邮件或U盘传递。</p>
+      <div class="dialog-actions"><button class="btn" value="close">关闭</button></div>
+    </form>
+  </dialog>
+
+  <input type="file" id="fileInput" accept=".json,application/json" hidden />
+  <script src="../core/handoff-core.js"></script>
+  <script src="../cloud/handoff-qr.js"></script>
+  <script src="../cloud/handoff-cloud.js"></script>
+  <script src="icons.js"></script>
+  <script src="sample-evidence.js"></script>
+  <script src="sample.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

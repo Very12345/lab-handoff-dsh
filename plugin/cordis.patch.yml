@@ -1,0 +1,5 @@
+# 实验接力：注册一个 Host 插件行。
+# 包名即 loader 解析用的说明符，必须与 package.json 的 name 一致。
+- insert:
+    - id: lab-handoff
+      name: 'dsh-lab-handoff'

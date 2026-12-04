@@ -1,0 +1,6 @@
+tube,replicate,abs_550nm,reagent_lot
+A,1,0.410,R-2291
+A,2,0.414,R-2291
+B,1,0.685,R-2291
+B,2,0.691,R-2291
+CAL-1128,slope,0.0482,R-2291
