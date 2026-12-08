@@ -11,7 +11,10 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import Handoff from '../core/handoff-core.js';
+import Cloud from '../cloud/handoff-cloud.js';
 import { LAB_HANDOFF_SKILL } from './skill.mjs';
+import { cloudSettings, gatewaySettings } from './settings.mjs';
+export { Config } from './settings.mjs';
 
 export const name = 'lab-handoff';
 export const inject = ['tools'];
@@ -68,7 +71,7 @@ const PERSON_PARAM = {
   description: '署名人的显示名，会写进条目签名，不能为空。'
 };
 
-export function apply(ctx) {
+export function apply(ctx, config) {
   /* ---------------------------------------------------------------- init */
   ctx.tools.register(defineTool({
     name: 'handoff_init',
@@ -152,13 +155,13 @@ export function apply(ctx) {
   /* -------------------------------------------------------------- share */
   ctx.tools.register(defineTool({
     name: 'handoff_share',
-    description: '把当前交接状态渲染成飞书卡片 / QQ 键盘 / 企业微信 markdown，方便发到群里让人点。配置 HANDOFF_IM_URL 后可请网关代发（插件本身不持有任何 IM 凭据）。',
+    description: '把当前交接状态渲染成飞书卡片 / QQ 键盘 / 企业微信 markdown。在 DSH 插件配置里登记网关后，可明确请求网关代发。',
     parameters: {
       file: FILE_PARAM,
       channel: { type: 'string', enum: ['feishu', 'qq', 'wechat'], description: '发到哪个平台，默认 feishu。' },
       role: { type: 'string', enum: ['submitter', 'reviewer', 'observer'], description: '收件人在这轮里的身份，决定他看到哪些按钮。默认 reviewer。' },
       to: { type: 'string', description: '接收者 ID（飞书 open_id / QQ openid）；只渲染不发时不需要。' },
-      send: { type: 'boolean', description: 'true 且配置了 HANDOFF_IM_URL 时才真的发出去，否则只返回载荷。' }
+      send: { type: 'boolean', description: 'true 且已在 DSH 配置网关时才发出去，否则只返回载荷。' }
     },
     output: jsonOutput(),
     async execute(args) {
@@ -171,18 +174,60 @@ export function apply(ctx) {
         : channel === 'qq' ? IM.default.renderQQMessage(pkg, { viewer })
         : IM.default.renderWechatMarkdown(pkg, { viewer });
       const base = { ok: true, file: path, id: pkg.id, channel, level: level.label, payload };
-      if (!args.send) return Object.assign(base, { sent: false, hint: '要直接发就传 send: true，并配置 HANDOFF_IM_URL' });
-      const url = process.env.HANDOFF_IM_URL;
-      if (!url) return Object.assign(base, { sent: false, error: '没有配置 HANDOFF_IM_URL；插件不持有 IM 凭据' });
+      if (!args.send) return Object.assign(base, { sent: false, hint: '要直接发，请在 DSH 配置消息网关，再传 send: true。' });
+      const gateway = gatewaySettings(config);
+      if (!gateway) return Object.assign(base, { sent: false, error: '请先在 DSH 的实验接力配置里填写消息网关。' });
       const requestBody = { file: args.file, channel, role: viewer.role, to: args.to, id: pkg.id };
       const raw = JSON.stringify(requestBody);
       const headers = { 'content-type': 'application/json' };
-      if (process.env.HANDOFF_IM_TOKEN) {
-        headers['x-handoff-signature'] = createHmac('sha256', process.env.HANDOFF_IM_TOKEN).update(raw).digest('hex');
+      if (gateway.token) {
+        headers['x-handoff-signature'] = createHmac('sha256', gateway.token).update(raw).digest('hex');
       }
-      const response = await fetch(url.replace(/\/$/, '') + '/im/notify', { method: 'POST', headers, body: raw });
+      const response = await fetch(gateway.url + '/im/notify', { method: 'POST', headers, body: raw });
       const remote = await response.json().catch(() => ({}));
       return Object.assign(base, { sent: response.ok, status: response.status, remote });
+    }
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'handoff_cloud',
+    description: '使用 DSH 插件配置中的 GitHub 私有仓库交换交接包。先检查或列出，拉取只写新文件，推送遇冲突会停下。',
+    parameters: {
+      action: { type: 'string', required: true, enum: ['check', 'list', 'pull', 'push'], description: '检查、列出、拉取或推送。' },
+      name: { type: 'string', description: '云端文件名，例如 LHP-0123456789.json。拉取必填，推送默认用交接包编号。' },
+      file: { type: 'string', description: '推送时需要本地交接包文件。' },
+      out: { type: 'string', description: '拉取时需要新的本地输出路径。' },
+      sha: { type: 'string', description: '更新已有文件时，填上次读取到的 GitHub 文件 SHA。' }
+    },
+    output: jsonOutput(),
+    async execute(args) {
+      if (args.action === 'pull' && (!args.name || !args.out)) throw new Error('请填写云端文件名和新的本地输出路径。');
+      if (args.action === 'push' && !args.file) throw new Error('请指定要推送的本地交接包。');
+      const target = cloudSettings(config);
+      const access = await Cloud.checkAccess(target);
+      if (!access.private) throw new Error('交接材料只能同步至配置的私有仓库。');
+      if (args.action === 'check') return access;
+      if (args.action === 'list') return { entries: await Cloud.listHandoffs(target) };
+      const source = args.action === 'push' ? await loadPackage(args.file) : null;
+      if (source && !source.report.ok) throw new Error('交接包校验未通过，请修正后再推送。');
+      const name = args.name || source?.pkg.id + '.json';
+      if (!/^[A-Za-z0-9_-]+\.json$/i.test(name)) throw new Error('请使用仓库内的 JSON 文件名，不要填写目录。');
+      const filePath = target.dir + '/' + name;
+      if (args.action === 'pull') {
+        const remote = await Cloud.pullHandoff(target, filePath);
+        const record = Handoff.parsePackage(remote.text);
+        if (!record.report.ok) throw new Error('云端交接包校验未通过。');
+        const out = abs(args.out);
+        await mkdir(dirname(out), { recursive: true });
+        await writeFile(out, remote.text, { encoding: 'utf8', flag: 'wx' });
+        return { file: out, id: record.pkg.id, sha: remote.sha };
+      }
+      if (!access.canPush) throw new Error('当前令牌没有写入该私有仓库的权限。');
+      const result = await Cloud.pushHandoff(target, { filePath, sha: args.sha, text: source.text });
+      if (result.conflict) {
+        return { ok: false, conflict: true, remoteSha: result.remote?.sha, reason: '远端已有更新。先拉取并核对，再用新的 SHA 推送。' };
+      }
+      return result;
     }
   }));
 

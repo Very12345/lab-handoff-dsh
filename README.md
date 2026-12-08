@@ -1,5 +1,9 @@
 # 实验接力 · lab-handoff
 
+在 DSH 的「插件 → 实验接力 → lab-handoff → 配置」里填写消息网关和 GitHub
+私有交接仓库。设置保存在 Harness 本机配置。工作台用来导入、复核、讨论和
+导出交接包，公开网页没有令牌输入栏。
+
 手机工作台分为 **待办、材料、讨论、项目**。打开待办后，一次只进入一项复核。
 任务详情写明核对对象、容差、来源材料与应回传的内容。可用 `requests[].refs`
 关联证据编号，缺少关联时界面会提醒。导入较早或分叉的版本时，摘要会指出具体
@@ -65,12 +69,13 @@
 
 ```
 plugin/index.mjs      # 导出 name / inject / apply(ctx)，用 ctx.tools.register(defineTool(...))
+plugin/client.js      # 在 DSH 插件详情中注册配置页
 plugin/skill.mjs      # 随插件注册的 lab-handoff Skill
 plugin/cordis.patch.yml
 package.json          # dsh.bundle.patch 指向上面的 patch
 ```
 
-注册 7 个工具：
+插件工具
 
 | 工具 | 作用 |
 | --- | --- |
@@ -82,7 +87,8 @@ package.json          # dsh.bundle.patch 指向上面的 patch
 | `handoff_comment` | 追加署名评论；`kind: "readback"` 是复核方的**复述理解**，`kind: "ack"` 是提交方确认 |
 | `handoff_export` | 重新封印并导出 JSON，可选同时导出 Markdown 简报 |
 | `handoff_diff` | 比较两份包：新增/修改了哪些 ID、哪些记录是新的 |
-| `handoff_share` | 渲染飞书卡片 / QQ 键盘 / 企微 markdown；配 `HANDOFF_IM_URL` 可请网关代发（插件不持有 IM 凭据） |
+| `handoff_share` | 渲染飞书卡片、QQ 键盘或企微消息。在 DSH 配好消息网关后，可以请求代发。 |
+| `handoff_cloud` | 检查私有交接仓库，列出、拉取或推送交接包。 |
 
 **安装**（会改动你的 profile，请自己决定）：
 
@@ -124,25 +130,14 @@ core/handoff-core.js
   共 47 个图标，覆盖交接、判定、证据类型、云端、折叠等。图标表可复现：
   `npm i --prefix /tmp/fapull @fortawesome/free-solid-svg-icons@6 @fortawesome/free-brands-svg-icons@6 && node tools/gen-icons.mjs /tmp/fapull/node_modules`
 
-### 入口 3：云端交换（GitHub 私有仓库，无需自建服务器）
+### 入口 3：在 DSH 中同步交接文件
 
-两个人的机器上各有一份工作台，中间用**一个 GitHub 私有仓库**当交换站：
+在插件配置里填写私有仓库、分支、交接目录和具有 Contents 权限的 GitHub 令牌。
+在 DSH 里请助手用 `handoff_cloud` 检查、列出或拉取交接包。要推送时指定本地文件。
+更新已有云端文件时带上读取到的 SHA。远端有更新会先停下，核对后才能再推送。
 
-```sh
-# 在电脑上（与手机同一个 Wi-Fi）
-node tools/cloud-pair.mjs --owner <你的GitHub用户名> --repo <私有仓库名> [--branch main] [--dir handoffs]
-```
-
-它会：起一个**只读**的局域网静态服务（默认 8787）、写出二维码 `cloud/pair.svg`、
-打印手机可打开的链接。手机扫码后工作台自动填好仓库位置，**只需要粘贴一次访问令牌**
-（GitHub 细粒度 token，只勾这一个私有仓库的 Contents 读写；二维码里不含令牌）。
-
-之后两端各自用面板上的「推送当前包 / 刷新列表 / 拉取」交换 `LHP-*.json`：
-
-- 推送**必须带上上次读到的 sha**；远端被别人改过时 GitHub 返回 409/422，
-  工作台会把它翻成"先合并、再让你确认"，用核心的 `mergePackages` 对账——**不会静默覆盖对方的记录**。
-- 令牌只存在这台设备的浏览器 localStorage 里；页面没有任何第三方脚本，也没有网络请求（除了你配置的 GitHub API）。
-- 工作台和插件读写**同一种 JSON**：工作台导出的包，插件能直接 `handoff_status` / `handoff_review`；插件写出的包，拖回工作台也能继续。
+插件和工作台读写同一种 JSON。已有旧版配对工作流的成员，可以继续使用原来的本机或局域网
+配对地址迁移交接包。新的连接设置在 DSH 里完成。
 
 **三条来自文献的能力（第 6 轮加的）**
 
@@ -219,7 +214,7 @@ cd lab-handoff
 # 1) 纯核心：两人之间只传 JSON 文本的端到端往返 + 篡改检测
 node tools/verify-e2e.mjs
 
-# 2) 插件：用本机 DSH 的真实 defineTool 加载并执行 7 个工具
+# 2) 插件：用本机 DSH 的真实 defineTool 加载并执行工具
 ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" tools/verify-plugin.mjs
 
 # 3) 工作台：无头 Chrome 真的点一遍（含导出下载、手机视口）

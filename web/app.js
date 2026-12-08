@@ -8,6 +8,10 @@
   var C = window.HandoffCloud;
   var QR = window.HandoffQR;
   var root = document.body;
+  var params = new URLSearchParams(location.search);
+  var localAddress = location.protocol === 'file:' ||
+    /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2[0-9]|3[01])\.\d+\.\d+)$/.test(location.hostname);
+  var legacyCloud = localAddress && (params.has('cloud') || params.get('legacy-cloud') === '1');
 
   if (!H || !S) {
     root.textContent = '核心脚本未加载：请从 lab-handoff 目录整体打开本页（需要 ../core/handoff-core.js）。';
@@ -280,10 +284,10 @@
         archive: archive,
         currentId: state.pkg ? state.pkg.id : null,
         folds: state.folds,
-        cloud: {
+        cloud: legacyCloud ? {
           owner: state.cloud.owner, repo: state.cloud.repo, branch: state.cloud.branch,
           dir: state.cloud.dir, token: state.cloud.token
-        }
+        } : undefined
       }));
     } catch (error) { /* 隐私模式下静默降级为内存态 */ }
   }
@@ -297,7 +301,7 @@
       if (data.names) { state.names.submitter = data.names.submitter || state.names.submitter; state.names.reviewer = data.names.reviewer || state.names.reviewer; }
       if (data.role === 'reviewer' || data.role === 'submitter') state.role = data.role;
       if (data.folds && typeof data.folds === 'object') state.folds = data.folds;
-      if (data.cloud && typeof data.cloud === 'object') {
+      if (legacyCloud && data.cloud && typeof data.cloud === 'object') {
         ['owner', 'repo', 'branch', 'dir', 'token'].forEach(function (key) {
           if (typeof data.cloud[key] === 'string') state.cloud[key] = data.cloud[key];
         });
@@ -630,6 +634,7 @@
   }
 
   function renderCloudPanel() {
+    if (!legacyCloud) return;
     var box = document.getElementById('cloudPanel');
     if (!box) return;
     clear(box);
@@ -1999,7 +2004,7 @@
   demoReset.addEventListener('click', resetAll);
   var demoBlock = document.querySelector('.rail-demo');
   demoBlock.insertBefore(demoBtn, demoBlock.querySelector('.hint'));
-  demoBlock.insertBefore(demoReset, demoBlock.querySelector('.hint'));
+  document.querySelector('[data-fold="rail-archive"]').append(demoReset);
 
   document.addEventListener('keydown', function (event) {
     var tag = (event.target && event.target.tagName) || '';
@@ -2028,6 +2033,7 @@
   /* ------------------------------------------------------------ 启动 */
 
   decorateStaticIcons();
+  document.querySelector('[data-fold="rail-cloud"]').hidden = !legacyCloud;
   renderCloudPanel();
   applyAllFolds();
   var lastMobile = isMobile();
@@ -2045,8 +2051,7 @@
   }
 
   // 演示深链：?demo=a|b|&role=reviewer 直接进入某个状态（截图与现场演示用）
-  var params = new URLSearchParams(window.location.search);
-  if (params.get('cloud') && C) {
+  if (legacyCloud && params.get('cloud') && C) {
     try {
       var paired = C.decodePairing(params.get('cloud'));
       ['owner', 'repo', 'branch', 'dir'].forEach(function (key) {

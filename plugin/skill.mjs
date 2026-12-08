@@ -3,7 +3,7 @@
  */
 export const LAB_HANDOFF_SKILL = `# 实验接力（lab-handoff）
 
-两名成员离线交接一轮实验结果：提交方留参数、结果、证据和待复核项；复核方导入同一份包，
+两名成员交接一轮实验结果：提交方留参数、结果、证据和待复核项；复核方导入同一份包，
 逐项复测、写署名决策，再导出回执。所有能力都作用在同一个交接包 JSON 上，包内 ID 不重编号，
 条目签名与整包哈希都能离线重算。
 
@@ -29,6 +29,8 @@ export const LAB_HANDOFF_SKILL = `# 实验接力（lab-handoff）
 
 6. \`handoff_verify\` 校验签名与哈希，\`handoff_diff\` 对比原包与回执，\`handoff_comment\` 追加署名评论，
    \`kind: "ack"\` 表示确认闭合。
+
+已在 DSH 配好 GitHub 私有仓库时，可以用 handoff_cloud 查看、拉取和推送交接包。先核对文件名称和 SHA，再更新远端记录。
 
 ## 硬约定
 

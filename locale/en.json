@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Lab handoff",
-    "description": "Hand one round of results to a collaborator offline: export parameters, results, evidence and open review items, import the reply, and check signed decisions item by item.",
+    "description": "Share experimental results and evidence, review items one by one, and export a signed reply. Configure the message gateway and private repository in DSH.",
     "detail": "docs/DETAIL.md"
   }
 }
