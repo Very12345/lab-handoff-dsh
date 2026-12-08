@@ -555,6 +555,10 @@
    * 一次复核 = 一条署名决策条目，可覆盖多个待复核项。
    * measured 会自动按目标结果算偏差并存进条目（签名因此覆盖数值判断）。
    */
+  function requiresMeasurement(request, result) {
+    return Boolean(result && request.needs === 'remeasure');
+  }
+
   function addReview(pkg, spec, options) {
     var input = normalize(pkg);
     var items = (spec.items || []).map(function (item) {
@@ -569,6 +573,9 @@
         measured: measured,
         note: String(item.note || '')
       };
+      if (requiresMeasurement(req, target) && measured === null && record.verdict !== 'hold') {
+        throw new Error(req.id + '：先填写复测值，或选择「暂缓」');
+      }
       if (target && measured !== null) {
         var check = deviation(target, measured);
         record.check = check;
@@ -1089,6 +1096,7 @@
     addComment: addComment,
     addReadback: addReadback,
     addAck: addAck,
+    requiresMeasurement: requiresMeasurement,
     addReview: addReview,
     verify: verify,
     verifyEvidence: verifyEvidence,

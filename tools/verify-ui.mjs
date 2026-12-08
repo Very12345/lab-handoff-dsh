@@ -61,6 +61,12 @@ const readVerdict = (id) => `(() => {
   return on ? on.dataset.v : '';
 })()`;
 
+const mobilePage = (route) => `new Promise((resolve) => {
+  if (location.hash === '#' + ${JSON.stringify(route)}) return resolve(true);
+  addEventListener('hashchange', () => requestAnimationFrame(() => resolve(true)), { once: true });
+  location.hash = ${JSON.stringify(route)};
+})`;
+
 const fillNumber = (id, value) => `(() => {
   const row = document.querySelector('.req[data-item-id="${id}"]');
   const input = row.querySelector('input[type=number]:not([disabled])');
@@ -291,6 +297,13 @@ await withPage(pageUrl + '?demo=a&role=reviewer', { viewport: { width: 390, heig
     await ctx.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
   }
 
+  const hub = await evaluate(`(() => ({
+    title: document.querySelector('.mobile-task-home h1').textContent,
+    current: document.querySelector('.mobile-tabs [aria-current=page]').textContent,
+    list: document.querySelectorAll('.mobile-task-list a').length
+  }))()`);
+  check('首屏直接说清需要复核什么', hub.title === '我需要复核什么？' && hub.current === '待办' && hub.list === 4, JSON.stringify(hub));
+  await evaluate(mobilePage('materials'));
   const layout = await evaluate(`(() => {
     const wraps = [...document.querySelectorAll('.table-wrap')].map((w) => ({
       scroll: w.scrollWidth, client: w.clientWidth
@@ -320,7 +333,14 @@ await withPage(pageUrl + '?demo=a&role=reviewer', { viewport: { width: 390, heig
     layout.cells.map((c) => c.label).join(','));
   check('证据行单列堆叠', (layout.evColumns.match(/ /g) || []).length === 0, layout.evColumns);
   check('主证据块在手机上仍然显示', layout.hasFigure === true);
-  check('复核条不高于 150px', layout.barHeight > 0 && layout.barHeight <= 150, layout.barHeight);
+  check('材料页不会夹着复核表单', layout.barHeight === 0, layout.barHeight);
+  await evaluate(mobilePage('task/REQ-02'));
+  const task = await evaluate(`(() => ({
+    visibleRequests: [...document.querySelectorAll('.req')].filter(item => item.getBoundingClientRect().height > 0).length,
+    active: document.querySelector('.mobile-task-selected h3').textContent,
+    hasInstructions: document.querySelector('.mobile-task-selected .task-checklist').textContent.includes('容差')
+  }))()`);
+  check('打开任务只显示本项与判据', task.visibleRequests === 1 && task.active.includes('B 管') && task.hasInstructions, JSON.stringify(task));
   await screenshot(join(shotDir, 'ui-07-mobile.png'), true);
 
   const typed = await evaluate(fillNumber('REQ-02', '0.721'));
@@ -436,8 +456,8 @@ await withPage(pageUrl, { viewport: { width: 1440, height: 1000 } }, async (ctx)
   }))()`);
   check('导入旧版本时给出取舍提示', /更早的版本/.test(guarded.banner), guarded.banner);
   check('当前结果没有被旧版本覆盖', guarded.id === beforeId && guarded.status === '复核中', JSON.stringify(guarded));
-  check('提供合并/查看/切换/忽略四个动作',
-    ['合并两份', '只看这一版', '切到这一版继续', '忽略'].every((label) => guarded.actions.includes(label)),
+  check('提供保留当前和展开后的合并、查看、切换',
+    ['合并两份', '只看这一版', '切到这一版继续', '保留当前版本'].every((label) => guarded.actions.includes(label)),
     guarded.actions.join(','));
   await screenshot(join(shotDir, 'ui-09-older-guard.png'));
 
@@ -521,6 +541,7 @@ await withPage(pageUrl + '?demo=a&role=reviewer', { viewport: { width: 390, heig
   check('其他证据收在下一级', folds.evidenceRest === false, JSON.stringify(folds));
   check('左栏档案/署名默认收起', folds.archive === false && folds.sign === false, JSON.stringify(folds));
 
+  await evaluate(mobilePage('materials'));
   const expand = await evaluate(`(() => {
     const el = document.querySelector('details[data-fold="params"]');
     const height = () => Math.round(el.getBoundingClientRect().height);
@@ -536,6 +557,7 @@ await withPage(pageUrl + '?demo=a&role=reviewer', { viewport: { width: 390, heig
     JSON.stringify(expand));
   await screenshot(join(shotDir, 'ui-11-mobile-fold.png'), true);
 
+  await evaluate(mobilePage('task/REQ-02'));
   const oneTap = await evaluate(`(() => {
     const row = document.querySelector('.req[data-item-id="REQ-02"]');
     row.querySelector('.iconbtn[data-role="fill"]').click();
@@ -576,6 +598,7 @@ await withPage(pageUrl + '?demo=a&role=reviewer', { viewport: { width: 390, heig
   check('备注默认真的看不见，点一下才出现，可以再收起',
     note.before === false && note.after === true && note.closed === false, JSON.stringify(note));
 
+  await evaluate(mobilePage('discussion'));
   const phrases = await evaluate(`(() => {
     const chips = [...document.querySelectorAll('#quickPhrases .chipbtn')];
     const labels = chips.map((c) => c.textContent.trim());
@@ -589,7 +612,7 @@ await withPage(pageUrl + '?demo=a&role=reviewer', { viewport: { width: 390, heig
 
 head('[13] 云端与手机配对：面板、配对载荷、二维码');
 const payloadFile = 'eyJ2IjoxLCJvd25lciI6ImRlbW8tdXNlciIsInJlcG8iOiJsYWItbm90ZXMtcHJpdmF0ZSIsImJyYW5jaCI6Im1haW4iLCJkaXIiOiJoYW5kb2ZmcyJ9';
-await withPage(pageUrl + '?cloud=' + payloadFile, { viewport: { width: 390, height: 844, mobile: true } }, async (ctx) => {
+await withPage(pageUrl + '?cloud=' + payloadFile + '#project', { viewport: { width: 390, height: 844, mobile: true } }, async (ctx) => {
   const { evaluate, screenshot } = ctx;
 
   const paired = await evaluate(`(() => {

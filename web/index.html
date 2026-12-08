@@ -2,7 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f7f5">
+  <link rel="apple-touch-icon" href="app-192.png">
   <title>实验接力 · 离线双人交接工作台</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -39,6 +41,16 @@
 
     <main class="layout" id="main">
       <aside class="rail" aria-label="交接状态">
+        <div class="rail-block" id="appActions">
+          <h2>应用和消息</h2>
+          <button class="btn btn-block" type="button" id="installApp">安装实验接力</button>
+          <button class="btn btn-block" type="button" id="shareByMail" disabled>准备邮件</button>
+          <p class="hint" id="appMessage">邮件先打开草稿，由你查看收件人与内容。</p>
+          <details>
+            <summary>订阅哪些消息</summary>
+            <p class="hint">需要提醒时，可请组内管理员为你订阅新复核、已回执或已确认。邮件只提醒状态，详细材料仍在交接包里。</p>
+          </details>
+        </div>
         <details class="rail-block" data-fold="rail-status" data-keep-open>
           <summary class="eyebrow" data-icon="handoff">交接状态</summary>
           <p class="status-word" id="railStatus">未载入</p>
@@ -89,6 +101,7 @@
 
       <section class="content" id="content" aria-label="交接内容">
         <div class="banner-slot" id="bannerSlot"></div>
+        <div class="mobile-only" id="mobileTaskPage"></div>
         <div id="contentBody"></div>
       </section>
 
@@ -120,6 +133,12 @@
     </main>
   </div>
 
+  <nav class="mobile-tabs" aria-label="工作台页面">
+    <a href="#tasks" data-mobile-link="tasks">待办</a>
+    <a href="#materials" data-mobile-link="materials">材料</a>
+    <a href="#discussion" data-mobile-link="discussion">讨论</a>
+    <a href="#project" data-mobile-link="project">项目</a>
+  </nav>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <dialog id="qrDialog" class="dialog">
@@ -155,5 +174,6 @@
   <script src="sample-evidence.js"></script>
   <script src="sample.js"></script>
   <script src="app.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>

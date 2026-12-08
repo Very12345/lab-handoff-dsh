@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Handoff from '../core/handoff-core.js';
 import IM from './handoff-im.js';
+import { emailAdapter } from './email.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -114,6 +115,7 @@ export function createGateway(options) {
     qq: qqAdapter(config.qq || {}, fetchImpl),
     wechat: wechatAdapter(config.wechat || {}, fetchImpl)
   };
+  if (config.email) adapters.email = emailAdapter(config.email, fetchImpl, options.emailApiKey);
   const log = [];
 
   function actorFrom(channel, payload) {
@@ -180,6 +182,27 @@ export function createGateway(options) {
       // 插件侧请网关代发：凭据只留在网关，插件不碰 token
       if (url.pathname === '/im/notify') {
         if (!verifyShared(req, config.notifyToken, body)) return send(403, { error: '来源未验证' });
+        if (body.channel === 'email') {
+          if (!config.notifyToken || !adapters.email || !config.defaultPackage || !config.email.from) {
+            return send(409, { error: '邮件服务未配置' });
+          }
+          const events = {
+            'review-requested': ['handoff', 'in_review', 'readback'],
+            'review-returned': ['returned'],
+            'handoff-closed': ['closed']
+          };
+          if (!Object.hasOwn(events, body.event)) return send(400, { error: '未知邮件订阅事件' });
+          const selected = config.defaultPackage;
+          const current = await loadPkg(isAbsolute(selected) ? selected : join(process.cwd(), selected));
+          if (!events[body.event].includes(Handoff.statusOf(current))) {
+            return send(409, { error: '交接状态与请求的邮件事件不同' });
+          }
+          const result = await adapters.email.notify({
+            event: body.event, packageId: current.id, pending: Handoff.pendingRequests(current).length,
+            baseUrl: config.baseUrl
+          });
+          return send(result.failed ? 502 : 200, { ok: result.failed === 0, channel: 'email', ...result });
+        }
         const file = resolvePkgFile(config, body);
         const pkg = await loadPkg(file);
         const channel = body.channel || 'feishu';

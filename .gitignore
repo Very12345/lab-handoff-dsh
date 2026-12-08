@@ -1,0 +1,7 @@
+.env
+.env.*
+im/config.json
+node_modules/
+dist/
+outputs/
+*.local.json
