@@ -70,6 +70,19 @@ step('判 match 但超差时自动改为 deviation', () => {
   });
   assert.equal(probe.entry.decision.items[0].verdict, 'deviation');
 });
+step('数值复核不可跳过测量，未完成可以暂缓', () => {
+  for (const verdict of ['match', 'deviation']) {
+    assert.throws(() => Handoff.addReview(received, {
+      author: Sample.people.zhou, items: [{ requestId: 'REQ-02', verdict }]
+    }), /先填写复测值/);
+  }
+  const partial = Handoff.addReview(received, {
+    author: Sample.people.zhou,
+    items: [{ requestId: 'REQ-02', verdict: 'hold' }, { requestId: 'REQ-04', verdict: 'match' }]
+  });
+  assert.equal(Handoff.reviewSummary(partial.pkg).holds, 1);
+  assert.equal(Handoff.reviewSummary(partial.pkg).pending, 2);
+});
 step('复核包 prev 指向原包', () => {
   assert.equal(replyA.pkg.prev, exported.pkg.id);
   assert.notEqual(replyA.pkg.id, exported.pkg.id);

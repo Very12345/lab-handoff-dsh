@@ -672,6 +672,10 @@ kbd {
 
 /* 窄屏：表格改成逐行堆叠，避免横向截断与滑动 */
 @media (max-width: 620px) {
+  html, body { overscroll-behavior-x: contain; }
+  .req h3, .section-head h2 { font-size: 19px; }
+  .req .hintline, .req p, .banner, .entry p, .field, .field input { font-size: 16px; }
+  .req .vbtn, .reviewbar .btn { min-height: 44px; font-size: 16px; }
   .table-wrap { overflow: visible; max-width: 100%; }
   .table { min-width: 0; }
   .table thead { display: none; }
@@ -691,6 +695,7 @@ kbd {
   .rationale { max-width: none; }
   .ev .evnote { color: var(--ink-3); }
 
+  .reviewbar { position: relative; bottom: auto; margin: 18px 0 0; }
   .reviewbar .rbin { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 
   /* 手机上整体放大一档：正文 16px、说明 13.5px，输入框 16px（避免 iOS 聚焦缩放） */

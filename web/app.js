@@ -15,6 +15,7 @@
   }
 
   var STORE_KEY = 'lab-handoff/v1';
+  var DRAFT_KEY = STORE_KEY + '/draft';
   var ARCHIVE_LIMIT = 24;
 
   var el = {
@@ -223,6 +224,48 @@
   }
 
   /* ------------------------------------------------------------ 存取 */
+
+  function hasDraft() {
+    return Boolean(state.reviewNote.trim() || el.composerText.value.trim() ||
+      Object.values(state.drafts).some(function (draft) { return draft.measured !== '' || draft.verdict || draft.note; }));
+  }
+
+  function guardExit(event) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  function persistDraft() {
+    var dirty = Boolean(state.pkg && hasDraft());
+    if (dirty) window.addEventListener('beforeunload', guardExit);
+    else window.removeEventListener('beforeunload', guardExit);
+    if (!state.pkg) return;
+    try {
+      if (dirty) {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({
+          id: state.pkg.id, drafts: state.drafts, reviewNote: state.reviewNote,
+          comment: el.composerText.value, kind: el.commentKind.value, role: state.role
+        }));
+      } else {
+        var existing = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+        if (existing && existing.id === state.pkg.id) localStorage.removeItem(DRAFT_KEY);
+      }
+    } catch (error) { /* 存储不可用时由退出提示保护当前输入 */ }
+  }
+
+  function restoreDraft() {
+    try {
+      var draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      if (!draft || !state.pkg || draft.id !== state.pkg.id) return;
+      state.drafts = draft.drafts || {};
+      state.reviewNote = String(draft.reviewNote || '');
+      if (draft.role === 'reviewer' || draft.role === 'submitter') state.role = draft.role;
+      el.composerText.value = String(draft.comment || '');
+      el.commentKind.value = draft.kind || 'comment';
+      persistDraft();
+      toast('已恢复上次未提交的草稿。');
+    } catch (error) { /* 继续显示上一次提交的版本 */ }
+  }
 
   function persist() {
     try {
@@ -447,6 +490,14 @@
     return result;
   }
 
+  function reviewDraftReady(row, draft) {
+    if (!draft) return false;
+    var hasNumber = draft.measured !== '' && draft.measured !== null && isFinite(Number(draft.measured));
+    if (hasNumber) return true;
+    if (draft.measured !== '' || !draft.verdict) return false;
+    return draft.verdict === 'hold' || !H.requiresMeasurement(row.request, row.result);
+  }
+
   function submitReview() {
     var view = currentView();
     if (!view) return;
@@ -454,27 +505,27 @@
     var items = [];
     pending.forEach(function (row) {
       var draft = state.drafts[row.request.id];
-      if (!draft) return;
+      if (!reviewDraftReady(row, draft)) return;
       var hasNumber = draft.measured !== '' && draft.measured !== null && isFinite(Number(draft.measured));
-      if (!hasNumber && !draft.verdict) return;
       items.push({
         requestId: row.request.id,
-        verdict: draft.verdict || (hasNumber ? 'hold' : 'hold'),
+        verdict: draft.verdict || 'hold',
         measured: hasNumber ? Number(draft.measured) : undefined,
         note: draft.note || ''
       });
     });
-    if (!items.length) { toast('至少填写一项复测值或判定'); return; }
+    if (!items.length) { toast('至少填写一项。数值复核请填写复测值，尚未复测可标为暂缓'); return; }
     var author = signer('reviewer');
     var done = mutate(function (pkg) {
       return H.addReview(pkg, { author: author, body: state.reviewNote || '', items: items });
     }, '已署名提交 ' + items.length + ' 项复核');
     if (done) {
-      state.drafts = {};
+      items.forEach(function (item) { delete state.drafts[item.requestId]; });
       state.reviewNote = '';
       var input = document.querySelector('.reviewbar input');
       if (input) input.value = '';
       persist();
+      persistDraft();
       render();
     }
   }
@@ -503,6 +554,7 @@
       : kind === 'ack' ? '已署名确认'
       : '已署名发送');
     el.composerText.value = '';
+    persistDraft();
     renderKindOptions();
   }
 
@@ -836,7 +888,11 @@
   }
 
   function resetAll() {
-    try { localStorage.removeItem(STORE_KEY); } catch (error) { /* ignore */ }
+    try {
+      localStorage.removeItem(STORE_KEY);
+      localStorage.removeItem(DRAFT_KEY);
+    } catch (error) { /* ignore */ }
+    window.removeEventListener('beforeunload', guardExit);
     state.pkg = null;
     state.archive = [];
     state.viewId = null;
@@ -1118,8 +1174,12 @@
       );
     }
     if (state.role === 'submitter' && status === 'returned') {
+      var findings = [];
+      if (summary.deviations) findings.push(summary.deviations + ' 项超差');
+      if (summary.holds) findings.push(summary.holds + ' 项暂缓');
+      var reviewOutcome = findings.length ? '，其中' + findings.join('、') + '。' : '，各项均已判为一致。';
       return h('div', { class: 'banner', 'data-tone': 'warn' },
-        h('span', null, h('strong', { text: '对方已回执' }), summary.deviations ? '，其中 ' + summary.deviations + ' 项超差。' : '，全部在容差内。', '回看记录后在「讨论与决策」里写一条「确认收尾」即可闭合。'),
+        h('span', null, h('strong', { text: '对方已回执' }), reviewOutcome, '回看记录后在「讨论与决策」里写一条「确认收尾」即可闭合。'),
         h('div', { class: 'banner-actions' },
           act('看讨论记录', function () { window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); })
         )
@@ -1374,9 +1434,13 @@
 
     var draft = state.drafts[req.id] || (state.drafts[req.id] = { measured: '', verdict: '', note: '', auto: true });
     var result = row.result;
+    var needsMeasurement = H.requiresMeasurement(req, result);
+    var measurementHint = needsMeasurement
+      ? '填写复测值后按容差判定。尚未复测时可标为暂缓。'
+      : '填复测值后自动按容差判定；也可以直接点判定。';
     var hintLine = h('span', {
       class: 'hintline',
-      text: result ? '填复测值后自动按容差判定；也可以直接点判定。' : '核对类项目直接点判定即可。'
+      text: result ? measurementHint : '核对类项目直接点判定即可。'
     });
 
     var verdictButtons = {};
@@ -1392,6 +1456,7 @@
       if (!fromAuto) draft.auto = false;
       paintVerdict();
       updateReviewBar();
+      persistDraft();
     }
 
     var measuredInput = h('input', {
@@ -1408,7 +1473,7 @@
         // 清空数值时，之前自动填的判定也要跟着撤回，避免留下没有数值的「超差」结论
         if (result && draft.measured === '' && draft.auto) {
           setVerdict('', true);
-          hintLine.textContent = '填复测值后自动按容差判定；也可以直接点判定。';
+          hintLine.textContent = measurementHint;
           return;
         }
         if (result && draft.measured !== '' && !isFinite(parsedNumber)) {
@@ -1425,6 +1490,7 @@
           return;
         }
         updateReviewBar();
+        persistDraft();
       }
     });
 
@@ -1446,7 +1512,14 @@
       ['match', 'deviation', 'hold'].map(function (value) {
       var button = h('button', {
         type: 'button', class: 'vbtn', 'data-v': value, 'aria-pressed': 'false',
-        onclick: function () { setVerdict(draft.verdict === value ? '' : value, false); }
+        onclick: function () {
+          if (needsMeasurement && value !== 'hold' && (draft.measured === '' || !isFinite(Number(draft.measured)))) {
+            hintLine.textContent = measurementHint;
+            measuredInput.focus();
+            return;
+          }
+          setVerdict(draft.verdict === value ? '' : value, false);
+        }
         }, H.VERDICT_LABEL[value]);
         verdictButtons[value] = button;
         return button;
@@ -1458,7 +1531,7 @@
       value: draft.note,
       placeholder: '依据、异常现象…',
       'aria-label': req.id + ' 备注',
-      oninput: function (event) { draft.note = event.target.value; }
+      oninput: function (event) { draft.note = event.target.value; persistDraft(); }
     });
     var noteField = h('label', { class: 'field grow note-field' }, h('span', { text: '备注' }), noteInput);
     var noteOpen = !!(draft.noteOpen || String(draft.note || '').trim());
@@ -1504,7 +1577,8 @@
       type: 'text',
       placeholder: '本轮复核说明（可选，会写进署名记录）',
       'aria-label': '本轮复核说明',
-      oninput: function (event) { state.reviewNote = event.target.value; }
+      value: state.reviewNote,
+      oninput: function (event) { state.reviewNote = event.target.value; persistDraft(); }
     });
     var button = h('button', {
       type: 'button', class: 'btn btn-primary', text: '署名提交复核',
@@ -1528,12 +1602,7 @@
     var view = currentView();
     if (!view) return;
     var pending = H.reviewSummary(view).rows.filter(function (row) { return !row.decision; });
-    var ready = pending.filter(function (row) {
-      var draft = state.drafts[row.request.id];
-      if (!draft) return false;
-      var hasNumber = draft.measured !== '' && isFinite(Number(draft.measured));
-      return hasNumber || (hasNumber === false && draft.measured !== '' ? false : !!draft.verdict);
-    }).length;
+    var ready = pending.filter(function (row) { return reviewDraftReady(row, state.drafts[row.request.id]); }).length;
     // 不把按钮置灰：新人点一下就能得到「为什么不能提交」的提示，比什么都点不动好。
     bar._count.textContent = ready === 0
       ? '还没有填写：输入复测值或选一个判定，再署名提交'
@@ -1690,6 +1759,9 @@
     event.preventDefault();
     sendComment(el.commentKind.value);
   });
+  el.composerText.addEventListener('input', persistDraft);
+  el.commentKind.addEventListener('change', persistDraft);
+  window.addEventListener('pagehide', persistDraft);
   el.composerText.addEventListener('keydown', function (event) {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       event.preventDefault();
@@ -1774,5 +1846,7 @@
   } else {
     restore();
     render();
+    restoreDraft();
+    if (hasDraft()) render();
   }
 })();
