@@ -275,6 +275,8 @@
 
   function persist() {
     try {
+      var previous;
+      try { previous = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch (error) { previous = {}; }
       var archive = state.archive.slice(-ARCHIVE_LIMIT).map(function (entry) {
         return { pkg: entry.pkg, savedAt: entry.savedAt };
       });
@@ -287,7 +289,7 @@
         cloud: legacyCloud ? {
           owner: state.cloud.owner, repo: state.cloud.repo, branch: state.cloud.branch,
           dir: state.cloud.dir, token: state.cloud.token
-        } : undefined
+        } : previous && previous.cloud
       }));
     } catch (error) { /* 隐私模式下静默降级为内存态 */ }
   }
@@ -419,8 +421,9 @@
       var relation = classifyImport(parsed.pkg);
       if (relation === 'same') {
         state.incoming = null;
-        adoptPackage(parsed.pkg, parsed.report);
-        toast('这份就是当前版本 ' + parsed.pkg.id);
+        state.viewId = null;
+        render();
+        toast('这份就是当前版本。已保留正在填的内容。');
         return;
       }
       if (relation === 'older' || relation === 'divergent') {
@@ -433,6 +436,7 @@
         return;
       }
       state.incoming = null;
+      if (!state.pkg && parsed.report.ok && H.pendingRequests(parsed.pkg).length) state.role = 'reviewer';
       adoptPackage(parsed.pkg, parsed.report);
       if (!parsed.report.ok) {
         toast('导入的内容未通过校验，已按只读打开', 'error');
@@ -465,7 +469,7 @@
     state.pkg = remember(out.pkg);
     persist();
     download(out.pkg.id + '.json', out.json);
-    toast('已导出 ' + out.pkg.id);
+    toast('已下载 ' + out.pkg.id + '.json。把这个文件发给同事即可。');
     render();
   }
 
@@ -497,16 +501,19 @@
 
   function reviewDraftReady(row, draft) {
     if (!draft) return false;
+    if (draft.verdict === 'hold') return Boolean(String(draft.note || '').trim());
     var hasNumber = draft.measured !== '' && draft.measured !== null && isFinite(Number(draft.measured));
     if (hasNumber) return true;
     if (draft.measured !== '' || !draft.verdict) return false;
-    return draft.verdict === 'hold' || !H.requiresMeasurement(row.request, row.result);
+    return !H.requiresMeasurement(row.request, row.result);
   }
 
-  function submitReview() {
+  function submitReview(onlyId) {
     var view = currentView();
     if (!view) return;
-    var pending = H.reviewSummary(view).rows.filter(function (row) { return !row.decision; });
+    var pending = H.reviewSummary(view).rows.filter(function (row) {
+      return !row.decision && (typeof onlyId !== 'string' || row.request.id === onlyId);
+    });
     var items = [];
     pending.forEach(function (row) {
       var draft = state.drafts[row.request.id];
@@ -514,24 +521,35 @@
       var hasNumber = draft.measured !== '' && draft.measured !== null && isFinite(Number(draft.measured));
       items.push({
         requestId: row.request.id,
-        verdict: draft.verdict || 'hold',
+        verdict: draft.verdict || (row.result && hasNumber && !H.deviation(row.result, Number(draft.measured)).ok ? 'deviation' : 'match'),
         measured: hasNumber ? Number(draft.measured) : undefined,
         note: draft.note || ''
       });
     });
-    if (!items.length) { toast('至少填写一项。数值复核请填写复测值，尚未复测可标为暂缓'); return; }
+    if (!items.length) {
+      var needsReason = pending.some(function (row) {
+        var draft = state.drafts[row.request.id];
+        return draft && draft.verdict === 'hold' && !String(draft.note || '').trim();
+      });
+      toast(needsReason ? '请先写一句跳过原因。' : '数值复核请填写复测值。还没完成，可以先跳过并写一句原因。');
+      return;
+    }
     var author = signer('reviewer');
     var done = mutate(function (pkg) {
       return H.addReview(pkg, { author: author, body: state.reviewNote || '', items: items });
-    }, '已署名提交 ' + items.length + ' 项复核');
+    });
     if (done) {
       items.forEach(function (item) { delete state.drafts[item.requestId]; });
-      state.reviewNote = '';
+      if (typeof onlyId !== 'string') state.reviewNote = '';
       var input = document.querySelector('.reviewbar input');
       if (input) input.value = '';
       persist();
       persistDraft();
       render();
+      var remaining = H.reviewSummary(state.pkg).pending;
+      toast(remaining ? '已记下 ' + items.length + ' 项。还剩 ' + remaining + ' 项，也可以先下载回执。'
+        : '复核已记下。可以下载回执发给同事。');
+      if (typeof onlyId === 'string' && isMobile()) location.hash = 'tasks';
     }
   }
 
@@ -686,9 +704,9 @@
     if (!cloudReady()) { setCloudStatus('先填用户名、仓库和令牌。', 'error'); return; }
     setCloudStatus('正在检查…');
     try {
-      var info = await C.checkAccess(cloudConfig());
-      setCloudStatus(info.fullName + (info.private ? '（私有）' : '（公开！建议改私有）') +
-        ' · ' + (info.canPush ? '可读写' : '只读，无法推送'), info.canPush && info.private ? 'ok' : 'error');
+      var info = await C.checkTarget(cloudConfig());
+      setCloudStatus('已读到 ' + info.fullName + ' 的「' + info.branch + '」分支。' +
+        (info.directoryExists ? '交接目录可读。' : '交接目录还没有创建。') + '写入权限待实际推送确认。', 'ok');
     } catch (error) {
       setCloudStatus(error.message, 'error');
     }
@@ -942,6 +960,9 @@
     });
     var next = rows.find(function (row) { return !row.decision; });
     var title = '复核内容';
+    var intent = state.role === 'reviewer'
+      ? '填好的复核会先记在这台设备。下载回执后，你再把文件发给同事。'
+      : '如果同事发这份文件让你核对，请先切换到「复核方」。';
     var list = h('ol', { class: 'mobile-task-list' });
     rows.forEach(function (row) {
       list.append(h('li', null, h('a', { href: taskUrl(row.request.id) },
@@ -954,12 +975,15 @@
       h('div', { class: 'mobile-task-home' },
         h('p', { class: 'mobile-label', text: view.round.label }),
         h('h1', { text: title }),
+        h('p', { class: 'hint', text: intent }),
         h('p', { class: 'mobile-task-progress', text: summary.pending + ' 项待复核 · ' + summary.decided + ' 项已记录' }),
         next && h('a', { class: 'btn btn-primary mobile-task-next', href: taskUrl(next.request.id), text: '打开下一项 · ' + next.request.title }),
         !next && h('p', { text: summary.total ? '各项均有回执。可以打开复核记录，查看依据和判定。' : '这份交接包目前没有复核事项。' }),
         !next && summary.total > 0 && h('a', {
           class: 'btn btn-primary mobile-task-next', href: '#discussion', text: '查看回执与讨论'
         }),
+        state.role === 'reviewer' && summary.decided > 0 && !isHistorical(view) && !state.readonly &&
+          h('button', { type: 'button', class: 'btn', text: '下载回执文件', onclick: exportPackage }),
         list
       ),
       h('div', { class: 'mobile-task-back' }, h('a', { href: '#tasks', class: 'btn', text: '返回待办' }))
@@ -1099,16 +1123,16 @@
     clear(el.content);
     el.content.append(h('div', { class: 'empty' },
       h('h2', { text: '把一轮结果交给另一个人' }),
-      h('p', { text: '导入同事发来的交接包，就能看到要核对的结果和参考材料。填好复核意见后，导出回执发给对方。' }),
+      h('p', { text: '收到同事发来的 JSON？先打开文件，再按待办逐项核对。下载回执后，由你把文件发给同事。' }),
       h('ol', { class: 'steps' },
         h('li', null, h('span', null, h('b', { text: '提交方导出' }), ' 一轮结果，文件发给对方。')),
         h('li', null, h('span', null, h('b', { text: '复核方导入' }), '，填写复测值，偏差自动按容差判定。')),
         h('li', null, h('span', null, h('b', { text: '双方回看' }), '带签名的讨论记录，确认后交接闭合。'))
       ),
       h('div', { class: 'empty-actions' },
-        h('button', { type: 'button', class: 'btn btn-primary', onclick: function () { loadSample('handoff'); }, text: '载入演示 A · 待复核' }),
-        h('button', { type: 'button', class: 'btn', onclick: function () { loadSample('reviewed'); }, text: '载入演示 B · 已回执' }),
-        h('button', { type: 'button', class: 'btn', onclick: function () { el.fileInput.click(); }, text: '导入 .json' })
+        h('button', { type: 'button', class: 'btn btn-primary', onclick: function () { el.fileInput.click(); }, text: '打开同事发来的文件' }),
+        h('button', { type: 'button', class: 'btn', onclick: function () { loadSample('handoff'); }, text: '载入演示 A · 待复核' }),
+        h('button', { type: 'button', class: 'btn', onclick: function () { loadSample('reviewed'); }, text: '载入演示 B · 已回执' })
       ),
       h('p', { class: 'empty-note', text: '演示中的人物、批号和数值均为虚构。' })
     ));
@@ -1369,9 +1393,9 @@
     var findings = reviews.slice(0, 2).map(function (review) { return review.text; });
     if (!findings.length) findings.push(describeOtherChanges(current, incoming, diff.changed, currentOnly, incomingOnly));
     var advice = divergent
-      ? '当前版本仍然打开。想保留两边的改动，请先展开详情核对，再合并。'
-      : '建议保留当前版本，这样已填写的复核结果还在。只想回看旧文件，可以展开后选「只看这一版」。';
-    var explanation = h('p', { class: 'version-ai hint', hidden: true, 'aria-label': '本机 AI 解读' });
+      ? '想保留两个版本的改动，请先展开详情核对，再决定是否合并。'
+      : '保留当前版本可继续填复核。点「只看这一版」可以只读回看。';
+    var explanation = h('p', { class: 'version-ai hint', hidden: true, 'aria-label': '切换版本会影响什么' });
     if (reviews.length) askLocalVersionModel(notice, explanation, {
       subject: reviews[0].subject, difference: reviews[0].text,
       action: divergent ? '先看差异再合并' : '保留当前版本'
@@ -1384,7 +1408,12 @@
         edits.removed.length + '，有改动 ' + edits.edited.length + '（' + ids.join('、') + '）' });
     }).filter(Boolean);
     function keepCurrent() { state.incoming = null; render(); }
+    function viewIncoming() {
+      state.viewId = incoming.id;
+      render();
+    }
     function merge() {
+      if (hasDraft() && !window.confirm('这次合并会清除还没有记下的输入。继续合并？')) return;
       var merged = H.mergePackages(current, incoming);
       state.incoming = null;
       adoptPackage(merged.pkg, H.verify(merged.pkg));
@@ -1394,12 +1423,15 @@
     }
     return h('div', { class: 'banner version-notice', 'data-tone': 'warn', role: 'status' },
       h('div', null,
-        h('strong', { text: divergent ? '两份文件各有改动' : '这份文件比当前版本旧' }),
+        h('strong', { text: '已保留你的进度。' + (divergent ? '两份文件各有改动' : '导入文件比当前版本旧') }),
         findings.map(function (finding) { return h('p', { class: 'version-summary', text: finding }); }),
         h('p', { class: 'version-advice', text: advice }),
         explanation
       ),
-      h('button', { type: 'button', class: 'btn btn-primary', text: '保留当前版本', onclick: keepCurrent }),
+      h('div', { class: 'banner-actions' },
+        h('button', { type: 'button', class: 'btn btn-primary', text: '保留当前版本', onclick: keepCurrent }),
+        h('button', { type: 'button', class: 'btn', text: '只看这一版', title: '只读回看，当前进度会保留', onclick: viewIncoming })
+      ),
       h('details', { class: 'version-details' },
         h('summary', { text: '查看详细信息' }),
         h('p', { class: 'mono', text: '当前 ' + current.id + ' · 导入 ' + incoming.id }),
@@ -1409,10 +1441,6 @@
         h('p', { text: '仅导入：' + (incomingOnly.map(signatureDescription).join('、') || '无') }),
         h('div', { class: 'banner-actions' },
           h('button', { type: 'button', class: 'btn', text: '合并两份', onclick: merge }),
-          h('button', { type: 'button', class: 'btn', text: '只看这一版', onclick: function () {
-            state.viewId = incoming.id;
-            render();
-          }}),
           h('button', { type: 'button', class: 'btn btn-quiet', text: '切到这一版继续', onclick: function () {
             if (!window.confirm('切换后，之后的编辑将从导入版本开始。继续切换？')) return;
             state.incoming = null;
@@ -1457,7 +1485,7 @@
       ));
     }
 
-    if (state.incoming) el.bannerSlot.append(incomingBanner());
+    if (state.incoming && !historical) el.bannerSlot.append(incomingBanner());
     var guide = guidance(view, summary, historical);
     if (guide) el.bannerSlot.append(guide);
 
@@ -1593,7 +1621,7 @@
         h('span', { class: 'req-id', text: req.id }),
         h('h3', { text: req.title }),
         verdictEl(decision ? decision.verdict : null),
-        h('span', { class: 'needs', text: req.needs === 'remeasure' ? '复测' : req.needs === 'read' ? '核对' : '判断' }),
+        h('span', { class: 'needs', text: H.requiresMeasurement(req, row.result) ? '填核对后的数值' : req.needs === 'read' ? '核对材料' : '写下判断' }),
         req.target ? h('button', {
           type: 'button', class: 'ref', onclick: function () { revealItem(req.target); }
         }, req.target) : null
@@ -1614,8 +1642,8 @@
             onclick: function () { revealItem(entry.id); } });
         })
         : ' · 本项未单独标注证据。可打开「材料」查看整轮附件。'),
-      h('p', { text: H.requiresMeasurement(req, result) ? '交回复测值和判定。尚未完成可选暂缓。'
-        : '交回判定和依据，方便提交方沿原文复查。' })
+      h('p', { text: H.requiresMeasurement(req, result) ? '从原表找数、重算或实测，然后填入你得到的数值。'
+        : '核对后选一个结论。有需要时，可以补一句依据。' })
     ));
 
     if (decision) {
@@ -1638,12 +1666,29 @@
     var draft = state.drafts[req.id] || (state.drafts[req.id] = { measured: '', verdict: '', note: '', auto: true });
     var needsMeasurement = H.requiresMeasurement(req, result);
     var measurementHint = needsMeasurement
-      ? '填写复测值后按容差判定。尚未复测时可标为暂缓。'
-      : '填复测值后自动按容差判定；也可以直接点判定。';
+      ? '填入你的核对值，这里会显示差多少、会怎么记。'
+      : '选一个结论，再记下这一项。';
     var hintLine = h('span', {
-      class: 'hintline',
-      text: result ? measurementHint : '核对类项目直接点判定即可。'
+      class: 'hintline review-outcome', 'aria-live': 'polite', text: measurementHint
     });
+
+    function paintOutcome() {
+      hintLine.dataset.tone = '';
+      if (draft.verdict === 'hold') {
+        hintLine.textContent = '这一项先跳过。请写一句原因。';
+        return;
+      }
+      var number = Number(draft.measured);
+      if (!result || draft.measured === '' || !Number.isFinite(number)) {
+        hintLine.textContent = measurementHint;
+        return;
+      }
+      var check = H.deviation(result, number);
+      var verdict = !check.ok || draft.verdict === 'deviation' ? '超差' : '一致';
+      hintLine.textContent = '偏差 ' + (check.delta > 0 ? '+' : '') + check.delta + '，允许 ±' + check.limit +
+        '。将记为「' + verdict + '」。';
+      hintLine.dataset.tone = verdict === '超差' ? 'warn' : 'pass';
+    }
 
     var verdictButtons = {};
     function paintVerdict() {
@@ -1657,6 +1702,7 @@
       draft.verdict = value;
       if (!fromAuto) draft.auto = false;
       paintVerdict();
+      paintOutcome();
       updateReviewBar();
       persistDraft();
     }
@@ -1665,7 +1711,7 @@
       type: 'number',
       step: 'any',
       inputmode: 'decimal',
-      placeholder: result ? '输入复测值' : '此项无需数值',
+      placeholder: '填你核对后的值',
       disabled: !result,
       value: draft.measured,
       'aria-label': req.id + ' 复测值',
@@ -1675,7 +1721,6 @@
         // 清空数值时，之前自动填的判定也要跟着撤回，避免留下没有数值的「超差」结论
         if (result && draft.measured === '' && draft.auto) {
           setVerdict('', true);
-          hintLine.textContent = measurementHint;
           return;
         }
         if (result && draft.measured !== '' && !isFinite(parsedNumber)) {
@@ -1686,11 +1731,9 @@
         if (draft.auto && result && draft.measured !== '' && !isNaN(parsedNumber)) {
           var check = H.deviation(result, parsedNumber);
           setVerdict(check.ok ? 'match' : 'deviation', true);
-          hintLine.textContent = '按容差 ±' + H.formatNumber(check.limit, 3) + '，偏差 ' +
-            (check.delta > 0 ? '+' : '') + H.formatNumber(check.delta, H.decimalsOf(Number(result.value))) +
-            ' → ' + (check.ok ? '一致' : '超差');
           return;
         }
+        paintOutcome();
         updateReviewBar();
         persistDraft();
       }
@@ -1698,7 +1741,7 @@
 
     var submitValue = result ? H.formatNumber(Number(result.value), H.decimalsOf(Number(result.value))) : '';
     var valueRow = h('div', { class: 'value-row' },
-      h('label', { class: 'field' }, h('span', { text: result ? '复测值' : '此项无需数值' }), measuredInput),
+      h('label', { class: 'field' }, h('span', { text: '你的核对结果' }), measuredInput),
       result ? h('button', {
         type: 'button', class: 'iconbtn', 'data-role': 'fill',
         title: '填入提交值 ' + submitValue,
@@ -1721,8 +1764,19 @@
             return;
           }
           setVerdict(draft.verdict === value ? '' : value, false);
+          if (draft.verdict === 'hold') {
+            noteField.hidden = false;
+            draft.noteOpen = true;
+            noteInput.placeholder = '例如：还没拿到对应批次的原始表';
+            noteToggle.classList.add('on');
+            noteToggle.setAttribute('aria-expanded', 'true');
+            noteInput.focus();
+            persistDraft();
+          } else {
+            noteInput.placeholder = '写下依据或你看到的异常';
+          }
         }
-        }, H.VERDICT_LABEL[value]);
+        }, value === 'hold' ? '先跳过' : H.VERDICT_LABEL[value]);
         verdictButtons[value] = button;
         return button;
       }));
@@ -1731,12 +1785,12 @@
     var noteInput = h('input', {
       type: 'text',
       value: draft.note,
-      placeholder: '依据、异常现象…',
+      placeholder: draft.verdict === 'hold' ? '例如：还没拿到对应批次的原始表' : '写下依据或你看到的异常',
       'aria-label': req.id + ' 备注',
       oninput: function (event) { draft.note = event.target.value; persistDraft(); }
     });
     var noteField = h('label', { class: 'field grow note-field' }, h('span', { text: '备注' }), noteInput);
-    var noteOpen = !!(draft.noteOpen || String(draft.note || '').trim());
+    var noteOpen = !!(draft.verdict === 'hold' || draft.noteOpen || String(draft.note || '').trim());
     noteField.hidden = !noteOpen;
     var noteToggle = h('button', {
       type: 'button',
@@ -1756,14 +1810,28 @@
       }
     }, icon('memo'));
 
+    paintOutcome();
     node.append(h('div', { class: 'req-inputs' },
-      valueRow,
+      result ? valueRow : null,
       h('div', { class: 'verdict-row' },
         h('div', { class: 'field' }, h('span', { text: '判定' }), vbtns),
         noteToggle
       ),
       h('div', { class: 'note-row' }, noteField),
-      hintLine
+      hintLine,
+      h('div', { class: 'review-item-actions' },
+        h('button', {
+          type: 'button', class: 'linkbtn review-item-signer',
+          text: '署名 · ' + signer('reviewer').name,
+          onclick: function () {
+            if (isMobile()) location.hash = 'project';
+            el.nameReviewer.closest('details').open = true;
+            window.setTimeout(function () { el.nameReviewer.focus(); }, 0);
+          }
+        }),
+        h('button', { type: 'button', class: 'btn btn-primary', text: '记下这一项',
+          onclick: function () { submitReview(req.id); } })
+      )
     ));
     return node;
   }
@@ -1783,7 +1851,7 @@
       oninput: function (event) { state.reviewNote = event.target.value; persistDraft(); }
     });
     var button = h('button', {
-      type: 'button', class: 'btn btn-primary', text: '署名提交复核',
+      type: 'button', class: 'btn btn-primary', text: '记下已填的项目',
       onclick: submitReview
     });
     bar.append(
@@ -1905,6 +1973,8 @@
     var historical = isHistorical(view);
     var status = view ? H.statusOf(view) : null;
     el.btnExport.disabled = !has || historical || state.readonly;
+    el.btnExport.querySelector('.btn-text').textContent = state.role === 'reviewer' ? '下载回执文件' : '下载交接文件';
+    el.btnExport.title = '下载 JSON 文件，由你转发给同事';
     el.btnBrief.disabled = !has;
     el.shareByMail.disabled = !has || historical || state.readonly;
     el.composerText.disabled = !has || historical || state.readonly;
@@ -1977,6 +2047,9 @@
     state.names.reviewer = el.nameReviewer.value;
     persist();
     el.composerWho.textContent = '署名：' + state.names[state.role] + '（' + activeRoleLabel() + '）';
+    document.querySelectorAll('.review-item-signer').forEach(function (button) {
+      button.textContent = '署名 · ' + signer('reviewer').name;
+    });
   });
 
   el.btnSampleA.addEventListener('click', function () { loadSample('handoff'); });

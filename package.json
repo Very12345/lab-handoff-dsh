@@ -1,6 +1,6 @@
 {
   "name": "dsh-lab-handoff",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "实验接力：实验交接与复核的 DSH 插件",
   "license": "MIT",
@@ -15,6 +15,7 @@
   "icon": "icon.svg",
   "files": [
     "plugin",
+    "skill",
     "core",
     "im",
     "cloud",

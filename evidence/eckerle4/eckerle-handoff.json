@@ -1,0 +1,92 @@
+{
+  "schema": "lab-handoff/1",
+  "version": "1.0.0",
+  "id": "LHP-6ABF29DD27",
+  "prev": null,
+  "createdAt": "2026-12-08T16:53:28.663Z",
+  "updatedAt": "2026-12-08T16:53:28.663Z",
+  "status": "handoff",
+  "round": {
+    "label": "透过率曲线交接复核",
+    "purpose": ""
+  },
+  "from": {
+    "id": "提交方-验证角色",
+    "name": "提交方（验证角色）",
+    "role": "submitter",
+    "org": ""
+  },
+  "to": {
+    "id": "复核方-验证角色",
+    "name": "复核方（验证角色）",
+    "role": "reviewer",
+    "org": ""
+  },
+  "context": {
+    "project": "NIST StRD · Eckerle4",
+    "method": "",
+    "note": ""
+  },
+  "params": [],
+  "results": [
+    {
+      "id": "R-01",
+      "label": "观测峰的透过率",
+      "value": 0.3698049,
+      "unit": "fraction",
+      "tol": 0.000001,
+      "tolType": "abs",
+      "method": "从 35 条原始观测取最大值"
+    },
+    {
+      "id": "R-02",
+      "label": "认证拟合的残差平方和",
+      "value": 0.0014635887487,
+      "unit": "fraction²",
+      "tol": 1e-10,
+      "tolType": "abs",
+      "method": "按三项认证参数逐点复算"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EV-01",
+      "kind": "data",
+      "primary": true,
+      "label": "Eckerle4.dat",
+      "path": "Eckerle4.dat",
+      "url": "https://www.itl.nist.gov/div898/strd/nls/data/LINKS/DATA/Eckerle4.dat",
+      "sha256": "8ec2133b29a0a7cecbfccd51f7c61ee432f73c460bf5ce7106d672642e57a61e",
+      "note": "NIST 官方原始文件。末尾列出 35 条观测，前部提供认证拟合参数。"
+    }
+  ],
+  "requests": [
+    {
+      "id": "REQ-01",
+      "title": "重新核对观测峰",
+      "detail": "从原始观测重新取最大透过率。",
+      "target": "R-01",
+      "needs": "remeasure"
+    },
+    {
+      "id": "REQ-02",
+      "title": "重新计算残差平方和",
+      "detail": "读原文件的认证参数，逐点重建拟合曲线。",
+      "target": "R-02",
+      "needs": "remeasure"
+    },
+    {
+      "id": "REQ-03",
+      "title": "核对原始数据来源",
+      "detail": "核对来源、观测行数和主要证据。",
+      "target": null,
+      "needs": "read"
+    }
+  ],
+  "log": [],
+  "integrity": {
+    "algorithm": "sha256",
+    "hash": "6abf29dd273741e54e4371f88f56855fb55443bc2e916ea3f2ff4999b48eaa2d",
+    "sealedAt": "2026-12-08T16:53:28.663Z"
+  }
+}

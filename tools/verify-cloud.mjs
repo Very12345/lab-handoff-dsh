@@ -67,6 +67,7 @@ const server = createServer((req, res) => {
   }
 
   if (rest[0] === 'contents' && req.method === 'GET') {
+    if (url.searchParams.get('ref') === 'missing-branch') return json(res, 404, { message: 'No commit found for the ref' });
     const path = rest.slice(1).join('/');
     if (!path) {
       const names = [...store.keys()].filter((k) => k.startsWith('handoffs/'));
@@ -128,6 +129,12 @@ try {
 } catch (error) { check('能读到仓库信息', false, error.message); }
 
 check('空目录返回空表而不是报错', (await Cloud.listHandoffs(config)).length === 0);
+const target = await Cloud.checkTarget(config);
+check('能读分支时能区分未创建目录，并且不宣称已验证写入', target.contentsReadable && !target.directoryExists && !target.writeVerified);
+await Cloud.listHandoffs({ ...config, branch: 'missing-branch' }).then(
+  () => check('读不到的分支不能当空目录', false),
+  error => check('读不到的分支不能当空目录', error.message.includes('missing-branch'))
+);
 
 console.log('');
 console.log('[2] 提交方推送第一版');

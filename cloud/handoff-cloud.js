@@ -133,21 +133,35 @@
 
   /** 列出云端目录里的交接包。目录不存在时返回空表而不是报错。 */
   async function listHandoffs(config) {
-    var path = repoPath(config) + '/contents/' + dirOf(config) + '?ref=' + encodeURIComponent(config.branch || 'main');
-    var data;
-    try {
-      data = await request(config, path);
-    } catch (error) {
-      if (error.status === 404) return [];
-      throw error;
-    }
-    if (!Array.isArray(data)) return [];
+    var data = await handoffDirectory(config);
+    if (!data) return [];
     return data
       .filter(function (item) { return item.type === 'file' && /\.json$/i.test(item.name); })
       .map(function (item) {
         return { name: item.name, path: item.path, sha: item.sha, size: item.size };
       })
       .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  }
+
+  async function handoffDirectory(config) {
+    var branch = config.branch || 'main';
+    var contents = repoPath(config) + '/contents/';
+    var ref = '?ref=' + encodeURIComponent(branch);
+    var data;
+    try {
+      data = await request(config, contents + dirOf(config) + ref);
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      try {
+        await request(config, contents + ref);
+      } catch (rootError) {
+        if (rootError.status !== 404 && rootError.status !== 409) throw rootError;
+        throw new Error('读不到分支「' + branch + '」的文件。请确认分支已有提交，并检查令牌的 Contents 读取权限。');
+      }
+      return null;
+    }
+    if (!Array.isArray(data)) throw new Error('「' + dirOf(config) + '」是文件。请选择一个交接目录。');
+    return data;
   }
 
   async function pullHandoff(config, filePath) {
@@ -184,7 +198,7 @@
     }
   }
 
-  /** 探测仓库是否可读写（不产生副作用）。 */
+  /** 读取仓库元数据。GitHub 返回的账户权限只是写入能力的参考。 */
   async function checkAccess(config) {
     var repo = await request(config, repoPath(config));
     var canPush = !!(repo.permissions && (repo.permissions.push || repo.permissions.admin));
@@ -194,6 +208,17 @@
       private: !!repo.private,
       defaultBranch: repo.default_branch,
       canPush: canPush
+    };
+  }
+
+  async function checkTarget(config) {
+    var access = await checkAccess(config);
+    if (!access.private) throw new Error('交接材料只能同步至配置的私有仓库。');
+    var directory = await handoffDirectory(config);
+    return {
+      ok: true, fullName: access.fullName, private: true, branch: config.branch || 'main',
+      directory: dirOf(config), directoryExists: Boolean(directory),
+      contentsReadable: true, writeVerified: false
     };
   }
 
@@ -208,6 +233,7 @@
     listHandoffs: listHandoffs,
     pullHandoff: pullHandoff,
     pushHandoff: pushHandoff,
-    checkAccess: checkAccess
+    checkAccess: checkAccess,
+    checkTarget: checkTarget
   };
 });

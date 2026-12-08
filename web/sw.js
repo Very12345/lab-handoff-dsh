@@ -1,5 +1,5 @@
 const cachePrefix = 'lab-handoff-shell:' + self.registration.scope + ':';
-const cacheName = cachePrefix + 'v3';
+const cacheName = cachePrefix + 'v4';
 const paths = [
   './index.html', './styles.css', './app.js', './pwa.js', './manifest.webmanifest',
   './icons.js', './app-192.png', './app-512.png', './sample.js', './sample-evidence.js',

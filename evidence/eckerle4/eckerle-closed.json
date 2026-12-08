@@ -1,0 +1,163 @@
+{
+  "schema": "lab-handoff/1",
+  "version": "1.0.0",
+  "id": "LHP-A2DA57DBCA",
+  "prev": "LHP-FB1166430C",
+  "createdAt": "2026-12-08T16:53:28.663Z",
+  "updatedAt": "2026-12-08T16:53:28.675Z",
+  "status": "closed",
+  "round": {
+    "label": "透过率曲线交接复核",
+    "purpose": ""
+  },
+  "from": {
+    "id": "提交方-验证角色",
+    "name": "提交方（验证角色）",
+    "role": "submitter",
+    "org": ""
+  },
+  "to": {
+    "id": "复核方-验证角色",
+    "name": "复核方（验证角色）",
+    "role": "reviewer",
+    "org": ""
+  },
+  "context": {
+    "project": "NIST StRD · Eckerle4",
+    "method": "",
+    "note": ""
+  },
+  "params": [],
+  "results": [
+    {
+      "id": "R-01",
+      "label": "观测峰的透过率",
+      "value": 0.3698049,
+      "unit": "fraction",
+      "tol": 0.000001,
+      "tolType": "abs",
+      "method": "从 35 条原始观测取最大值"
+    },
+    {
+      "id": "R-02",
+      "label": "认证拟合的残差平方和",
+      "value": 0.0014635887487,
+      "unit": "fraction²",
+      "tol": 1e-10,
+      "tolType": "abs",
+      "method": "按三项认证参数逐点复算"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EV-01",
+      "kind": "data",
+      "primary": true,
+      "label": "Eckerle4.dat",
+      "path": "Eckerle4.dat",
+      "url": "https://www.itl.nist.gov/div898/strd/nls/data/LINKS/DATA/Eckerle4.dat",
+      "sha256": "8ec2133b29a0a7cecbfccd51f7c61ee432f73c460bf5ce7106d672642e57a61e",
+      "note": "NIST 官方原始文件。末尾列出 35 条观测，前部提供认证拟合参数。"
+    }
+  ],
+  "requests": [
+    {
+      "id": "REQ-01",
+      "title": "重新核对观测峰",
+      "detail": "从原始观测重新取最大透过率。",
+      "target": "R-01",
+      "needs": "remeasure"
+    },
+    {
+      "id": "REQ-02",
+      "title": "重新计算残差平方和",
+      "detail": "读原文件的认证参数，逐点重建拟合曲线。",
+      "target": "R-02",
+      "needs": "remeasure"
+    },
+    {
+      "id": "REQ-03",
+      "title": "核对原始数据来源",
+      "detail": "核对来源、观测行数和主要证据。",
+      "target": null,
+      "needs": "read"
+    }
+  ],
+  "log": [
+    {
+      "id": "C-01",
+      "kind": "decision",
+      "author": {
+        "id": "复核方-验证角色",
+        "name": "复核方（验证角色）",
+        "role": "submitter",
+        "org": ""
+      },
+      "at": "2026-12-08T16:53:28.673Z",
+      "body": "对公开 NIST 观测值独立复算。",
+      "refs": [
+        "REQ-01",
+        "REQ-02",
+        "REQ-03"
+      ],
+      "decision": {
+        "items": [
+          {
+            "requestId": "REQ-01",
+            "verdict": "match",
+            "measured": 0.3698049,
+            "note": "峰值横坐标 451.5",
+            "check": {
+              "delta": 0,
+              "rel": 0,
+              "limit": 0.000001,
+              "ok": true,
+              "ratio": 0
+            }
+          },
+          {
+            "requestId": "REQ-02",
+            "verdict": "match",
+            "measured": 0.0014635887487274729,
+            "note": "",
+            "check": {
+              "delta": 0,
+              "rel": 0,
+              "limit": 0,
+              "ok": true,
+              "ratio": 0
+            }
+          },
+          {
+            "requestId": "REQ-03",
+            "verdict": "match",
+            "measured": null,
+            "note": "NIST StRD 原始表含 35 条观测。",
+            "check": null
+          }
+        ]
+      },
+      "sig": "ffec89781f5ef02adfa805f5baed95f0278b365496abf35430a806846221c75d"
+    },
+    {
+      "id": "C-02",
+      "kind": "ack",
+      "author": {
+        "id": "提交方-验证角色",
+        "name": "提交方（验证角色）",
+        "role": "submitter",
+        "org": ""
+      },
+      "at": "2026-12-08T16:53:28.675Z",
+      "body": "已核对回执。峰值与残差平方和可由原表复算。",
+      "refs": [],
+      "decision": null,
+      "sig": "17c14ba9d76c77879723cfdb43af0aa6cef78562df588f3d39798b6f1f17a2ff"
+    }
+  ],
+  "integrity": {
+    "algorithm": "sha256",
+    "hash": "a2da57dbca1909e932c2726544a4b881fa89d31e80d9fa3f817bfb32a4bcc546",
+    "sealedAt": "2026-12-08T16:53:28.675Z"
+  }
+}

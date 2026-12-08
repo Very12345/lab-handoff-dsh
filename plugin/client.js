@@ -84,7 +84,10 @@ window.__ModuleLoader__.load({
         return secrets.has(key) ? Boolean(value(key).trim()) : value(key).trim() !== (current[key] || '');
       });
       const edits = changed(active);
-      const error = active === 'gateway' ? gatewayError : repoError;
+      const directory = value('cloudDir').trim().replace(/^\/+|\/+$/g, '');
+      const directoryError = Boolean(value('cloudDir').trim()) && directory.split('/').some(part =>
+        !part || part === '.' || part === '..' || /[?#\\]/.test(part));
+      const error = active === 'gateway' ? gatewayError : repoError || directoryError;
       const hasSaved = group => group === 'gateway' ? Boolean(current.gatewayUrl) : Boolean(current.cloudOwner && current.cloudRepo);
 
       async function save(event) {
@@ -97,7 +100,7 @@ window.__ModuleLoader__.load({
           if (saved === false) throw new Error();
           setDraft(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => !edits.includes(key))));
           if (active === 'cloud') setRepoInput(null);
-          setFeedback(active === 'gateway' ? '网关设置已保存。发消息前可以先预览。' : '仓库设置已保存。可以先在 DSH 里请助手检查仓库访问。');
+          setFeedback(active === 'gateway' ? '网关设置已保存到这台电脑。实际送达需发一条测试提醒。' : '仓库设置已保存到这台电脑。在 DSH 里请助手检查仓库是否可读。');
         } catch {
           setFeedback('保存失败。请重新打开配置页，核对当前值后再试。');
         } finally {
@@ -124,7 +127,7 @@ window.__ModuleLoader__.load({
       const gateway = () => [
         step('填写网关地址', '从网关的启动输出或团队管理员那里获取地址。', [
           input({ key: 'gatewayUrl', title: '网关地址', placeholder: 'https://你们的网关地址',
-            invalid: gatewayError, hint: gatewayError ? '请输入完整的 HTTP 或 HTTPS 地址，如 http://127.0.0.1:8787。' : '只填写网关地址，插件会自动加上发送接口路径。' }),
+            invalid: gatewayError, hint: gatewayError ? '请输入完整的 HTTP 或 HTTPS 地址，如 http://127.0.0.1:8787。' : '尚未部署消息服务时，可以留空。' }),
           h('div', { className: 'lh-row' },
             h('button', { type: 'button', className: 'lh-action', onClick: () => edit('gatewayUrl', localGateway) }, '填入本机网关'),
             h('details', null, h('summary', null, '还没有网关？'),
@@ -147,7 +150,8 @@ window.__ModuleLoader__.load({
           h('details', null, h('summary', null, '分支与目录'),
             h('div', { className: 'lh-advanced' },
               input({ key: 'cloudBranch', title: '分支', placeholder: 'main' }),
-              input({ key: 'cloudDir', title: '交接目录', placeholder: 'handoffs' })
+              input({ key: 'cloudDir', title: '交接目录', placeholder: 'handoffs',
+                invalid: directoryError, hint: directoryError ? '请填写仓库内的目录，例如 shared/handoffs。' : undefined })
             ))
         ]),
         step('填写 GitHub 令牌', '只给这一个私有仓库授权。仅拉取选 Contents 读取，要推送时选 Contents 读写。', [
@@ -160,7 +164,7 @@ window.__ModuleLoader__.load({
       return h('form', { className: 'lh-guide', onSubmit: save },
         h('style', null, styles),
         h('header', null, h('h2', null, '设置实验接力'),
-          h('p', null, '按需要选择一项。平时只交换文件的话，两项都可以跳过。')),
+          h('p', null, '只用文件传交接包？下面两项都可以留空。需要发提醒或同步私有仓库时再来设置。')),
         h('nav', { className: 'lh-tabs', 'aria-label': '连接设置' },
           Object.entries(groups).map(([key, group]) => h('button', {
             key, className: 'lh-tab', type: 'button', 'aria-pressed': key === active,
@@ -175,7 +179,7 @@ window.__ModuleLoader__.load({
         h('footer', { className: 'lh-actions' },
           h('button', { type: 'submit', className: 'lh-action primary', disabled: !edits.length || saving || !writable || Boolean(error) },
             saving ? '保存中…' : active === 'gateway' ? '保存网关设置' : '保存仓库设置'),
-          h('small', { className: 'lh-notice', role: 'status' }, feedback || (!writable ? '当前为只读设置。' : '保存只应用当前这项设置。'))
+          h('small', { className: 'lh-notice', role: 'status' }, feedback || (!writable ? '当前为只读设置。' : '保存到这台电脑。保存时不会测试连接。'))
         )
       );
     }

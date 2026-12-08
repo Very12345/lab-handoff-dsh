@@ -839,3 +839,6 @@ kbd {
   .task-checklist, .task-checklist .linkbtn { font-size: 16px; }
   .task-checklist .linkbtn { min-height: 44px; padding: 6px; }
 }
+.review-item-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.review-outcome[data-tone="warn"] { border-left: 3px solid #b15824; padding: 6px 8px; background: #fff0da; color: #5b2d15; }
+.review-outcome[data-tone="pass"] { border-left: 3px solid #15766d; padding: 6px 8px; background: #def3ed; color: #114943; }

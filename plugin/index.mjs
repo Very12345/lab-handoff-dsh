@@ -204,9 +204,9 @@ export function apply(ctx, config) {
       if (args.action === 'pull' && (!args.name || !args.out)) throw new Error('请填写云端文件名和新的本地输出路径。');
       if (args.action === 'push' && !args.file) throw new Error('请指定要推送的本地交接包。');
       const target = cloudSettings(config);
+      if (args.action === 'check') return Cloud.checkTarget(target);
       const access = await Cloud.checkAccess(target);
       if (!access.private) throw new Error('交接材料只能同步至配置的私有仓库。');
-      if (args.action === 'check') return access;
       if (args.action === 'list') return { entries: await Cloud.listHandoffs(target) };
       const source = args.action === 'push' ? await loadPackage(args.file) : null;
       if (source && !source.report.ok) throw new Error('交接包校验未通过，请修正后再推送。');

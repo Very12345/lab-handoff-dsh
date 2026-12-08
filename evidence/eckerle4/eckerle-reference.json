@@ -1,0 +1,17 @@
+{
+  "source": "https://www.itl.nist.gov/div898/strd/nls/data/LINKS/DATA/Eckerle4.dat",
+  "observations": 35,
+  "peak": [
+    451.5,
+    0.3698049
+  ],
+  "rss": 0.0014635887487274729,
+  "rmse": 0.006466592718906419,
+  "worst": 0.018086961992091755,
+  "worstX": 454.5,
+  "handoff": [
+    "LHP-6ABF29DD27",
+    "LHP-FB1166430C",
+    "LHP-A2DA57DBCA"
+  ]
+}
