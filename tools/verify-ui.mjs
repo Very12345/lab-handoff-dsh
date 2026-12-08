@@ -245,7 +245,7 @@ await withPage(pageUrl, { viewport: { width: 1440, height: 1000 }, downloadPath:
   check('回看旧版本时有明确提示', /回看历史版本/.test(viewing.banner), viewing.banner);
   check('回看时状态回到当时的值', viewing.status === '待复核', viewing.status);
   await screenshot(join(shotDir, 'ui-06-history.png'));
-  await evaluate(`(() => { const b = [...document.querySelectorAll('.banner button')].find(x => /回到最新/.test(x.textContent)); b.click(); })()`);
+  await evaluate(`(() => { const b = [...document.querySelectorAll('.banner button')].find(x => /返回当前版本/.test(x.textContent)); b.click(); })()`);
   const backLatest = await evaluate("document.getElementById('statusBadge').textContent.trim()");
   check('能一键回到最新版本', backLatest === '已确认', backLatest);
   check('整轮操作浏览器控制台没有报错', ctx.errors.length === 0, ctx.errors.join(' / '));
@@ -302,7 +302,7 @@ await withPage(pageUrl + '?demo=a&role=reviewer', { viewport: { width: 390, heig
     current: document.querySelector('.mobile-tabs [aria-current=page]').textContent,
     list: document.querySelectorAll('.mobile-task-list a').length
   }))()`);
-  check('首屏直接说清需要复核什么', hub.title === '我需要复核什么？' && hub.current === '待办' && hub.list === 4, JSON.stringify(hub));
+  check('首屏直接说清需要复核什么', hub.title === '复核内容' && hub.current === '待办' && hub.list === 4, JSON.stringify(hub));
   await evaluate(mobilePage('materials'));
   const layout = await evaluate(`(() => {
     const wraps = [...document.querySelectorAll('.table-wrap')].map((w) => ({
@@ -454,7 +454,7 @@ await withPage(pageUrl, { viewport: { width: 1440, height: 1000 } }, async (ctx)
     status: document.getElementById('statusBadge').textContent.trim(),
     actions: [...document.querySelectorAll('.banner button')].map(b => b.textContent.trim())
   }))()`);
-  check('导入旧版本时给出取舍提示', /更早的版本/.test(guarded.banner), guarded.banner);
+  check('导入旧版本时给出取舍提示', /比当前版本旧/.test(guarded.banner), guarded.banner);
   check('当前结果没有被旧版本覆盖', guarded.id === beforeId && guarded.status === '复核中', JSON.stringify(guarded));
   check('提供保留当前和展开后的合并、查看、切换',
     ['合并两份', '只看这一版', '切到这一版继续', '保留当前版本'].every((label) => guarded.actions.includes(label)),
@@ -467,18 +467,18 @@ await withPage(pageUrl, { viewport: { width: 1440, height: 1000 } }, async (ctx)
   const peek = await evaluate(`(() => ({
     banner: (document.querySelector('.banner') || {}).innerText || '',
     status: document.getElementById('statusBadge').textContent.trim(),
-    hasBack: [...document.querySelectorAll('.banner button')].some(b => /回到最新/.test(b.textContent))
+    hasBack: [...document.querySelectorAll('.banner button')].some(b => /返回当前版本/.test(b.textContent))
   }))()`);
   check('可以只回看旧版本且状态回到当时', /回看历史版本/.test(peek.banner) && peek.status === '待复核', JSON.stringify(peek));
   check('回看时能一键回到最新', peek.hasBack === true);
   await evaluate(`(() => {
-    [...document.querySelectorAll('.banner button')].find(b => /回到最新/.test(b.textContent)).click();
+    [...document.querySelectorAll('.banner button')].find(b => /返回当前版本/.test(b.textContent)).click();
   })()`);
 
   await upload(ctx, branchFile);
   await new Promise((r) => setTimeout(r, 300));
   const divergent = await evaluate(`(document.querySelector('.banner') || {}).innerText || ''`);
-  check('分叉版本也会先停下来问人', /各有新增/.test(divergent), divergent);
+  check('分叉版本也会先停下来问人', /各有改动/.test(divergent), divergent);
   await evaluate(`(() => {
     [...document.querySelectorAll('.banner button')].find(b => b.textContent.trim() === '合并两份').click();
   })()`);

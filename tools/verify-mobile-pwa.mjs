@@ -49,14 +49,15 @@ try {
       create: async () => ({
         prompt: async text => {
           window.versionModelInput = text;
-          return '保留已完成的复核记录，旧稿需要时再只读查看。';
+          return '切回旧文件后，「标准曲线斜率」会重新显示为待复核。保留当前版本就还能接着用已记录的复测值。';
         },
         destroy() {}
       })
     };
   });
   await open('/web/index.html?demo=a&role=reviewer');
-  await page.getByRole('heading', { name: '我需要复核什么？' }).waitFor();
+  await page.getByRole('heading', { name: '复核内容' }).waitFor();
+  assert.doesNotMatch(await page.title(), /离线/);
   assert.equal(await page.locator('.mobile-task-list a').count(), 4);
   assert.equal(await page.locator('#thread').isVisible(), false);
   await screenshot('app-mobile-tasks');
@@ -94,9 +95,11 @@ try {
   await upload('newer.json', latest.json);
   await page.waitForFunction(id => document.querySelector('#pkgId').textContent === id, latest.pkg.id);
   await upload('older.json', Handoff.exportJSON(initial).json);
-  await page.getByText(/当前有 1 项复核记录，导入文件有 0 项/).waitFor();
+  const summary = page.locator('.version-summary');
+  await summary.waitFor();
+  assert.match(await summary.textContent(), /标准曲线斜率.*0\.048.*在容差内.*导入的文件里，还没有这项复核记录/);
   assert.equal(await page.locator('.version-details').getAttribute('open'), null);
-  await page.getByText('保留当前版本继续。回看旧结论时可以只读打开。', { exact: true }).waitFor();
+  assert.match(await page.locator('.version-advice').textContent(), /保留当前版本.*只看这一版/);
   await screenshot('app-mobile-version-summary');
   await page.getByText('查看详细信息', { exact: true }).click();
   assert.equal(await page.getByRole('button', { name: '只看这一版' }).isVisible(), true);
@@ -104,7 +107,10 @@ try {
   assert.equal(await page.locator('#pkgId').textContent(), latest.pkg.id);
   await page.evaluate(() => { window.versionModelEnabled = true; });
   await upload('older.json', Handoff.exportJSON(initial).json);
-  await page.getByText(/本机 AI 解读/).waitFor();
+  const ai = page.locator('.version-ai');
+  await ai.waitFor();
+  assert.match(await ai.textContent(), /标准曲线斜率.*待复核/);
+  assert.match(await page.evaluate(() => window.versionModelInput), /标准曲线斜率.*0\.048/);
   assert.doesNotMatch(await page.evaluate(() => window.versionModelInput), /CAL-1128|吸光度|林澄/);
   await page.getByRole('button', { name: '保留当前版本', exact: true }).click();
   const dimensions = await size();
@@ -120,7 +126,7 @@ try {
   assert.deepEqual(installabilityErrors, []);
   await context.setOffline(true);
   await open('/web/index.html#tasks');
-  await page.getByRole('heading', { name: /需要复核什么/ }).waitFor();
+  await page.getByRole('heading', { name: '复核内容' }).waitFor();
   assert.equal(await page.locator('#pkgId').textContent(), latest.pkg.id);
   assert.deepEqual(errors, []);
   console.log('手机待办/详情/材料/讨论/项目、版本要点及收起详情、PWA 清单和离线重开均通过。');
