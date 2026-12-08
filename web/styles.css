@@ -782,7 +782,9 @@ kbd {
 .version-notice p { margin: 5px 0; }
 .version-details { width: 100%; padding: 5px 0; }
 .version-details summary { padding: 9px 0; cursor: pointer; font-size: 16px; font-weight: 650; }
-.version-summary { color: var(--ink); font-weight: 600; }
+.version-summary { color: var(--ink); font-weight: 550; line-height: 1.55; }
+.version-advice { color: var(--ink); line-height: 1.55; }
+.version-ai { color: var(--ink-3); border-inline-start: 2px solid currentColor; padding-inline-start: 9px; }
 .version-notice .mono { overflow-wrap: anywhere; }
 
 @media (max-width: 620px) {
