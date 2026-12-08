@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "实验接力",
+  "short_name": "实验接力",
+  "description": "按任务复核实验结果、核对版本和交接证据",
+  "start_url": "./index.html#tasks",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7f5",
+  "theme_color": "#f5f7f5",
+  "icons": [
+    { "src": "app-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "app-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

@@ -27,6 +27,15 @@
     "webhook": ""
   },
 
+  "email": {
+    "_说明": "from 填 Resend 已验证域名下的发件地址。密钥放进服务器环境变量 HANDOFF_EMAIL_API_KEY。",
+    "from": "",
+    "subscriptions": [
+      { "to": "reviewer@example.com", "events": ["review-requested"] },
+      { "to": "submitter@example.com", "events": ["review-returned", "handoff-closed"] }
+    ]
+  },
+
   "_actors": "把 IM 账号绑到署名上：只有登记过的人点按钮才会改包",
   "actors": {
     "ou_xxxxxxxxxxxxxxxx": { "id": "lin", "name": "林澄", "role": "submitter" },

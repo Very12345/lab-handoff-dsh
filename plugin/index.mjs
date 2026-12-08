@@ -78,7 +78,7 @@ export function apply(ctx) {
       spec: {
         type: 'json',
         required: true,
-        description: '交接包内容：round{label,purpose}、from{id?,name,org?}、to?、context{project,method,note}、params[]、results[]、evidence[]、requests[]、comment?。条目 id 可省略，会自动编号。'
+        description: '交接包内容：round{label,purpose}、from{id?,name,org?}、to?、context{project,method,note}、params[]、results[]、evidence[]、requests[]、comment?。每个 request 可用 refs 列出证据编号（如 EV-01），供复核方直接打开。条目 id 可省略，会自动编号。'
       }
     },
     output: jsonOutput(),

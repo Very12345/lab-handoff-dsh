@@ -55,3 +55,16 @@ node im/server.mjs --config im/config.json --port 8787
 ## 离线可验
 
 `node tools/verify-im.mjs` 用本地 mock 平台跑完 42 项，不需要任何真实凭据。
+
+## 邮件订阅
+
+在自己的网关配置里填已经验证的发件地址与同意接收通知的邮箱。每个邮箱可以订阅
+`review-requested`、`review-returned` 或 `handoff-closed`。服务器从
+`HANDOFF_EMAIL_API_KEY` 读取 Resend 密钥。调用已鉴权的 `POST /im/notify`，正文如
+`{"channel":"email","event":"review-requested"}`。网关只读取配置指定的交接包，
+并核对状态与订阅事件一致后才发信。请把 `baseUrl` 设为评审者可以打开的工作台地址。
+邮件只含包号、待办数和工作台链接。
+失败时可在邮件服务的幂等窗口内重试同一事件，发信请求带收件人级幂等键。
+收件人不再需要提醒时，从网关配置中移除对应订阅。
+
+公开网页可生成邮件草稿。后台订阅由自行运行的网关发送。
