@@ -8,7 +8,7 @@
 import { createRequire, register } from 'node:module';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, stat, writeFile, rm } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -22,9 +22,12 @@ if (!installDir) {
 
 const require = createRequire(import.meta.url);
 let toolsPkg;
+let schemaPkg;
 try {
   const manifest = require.resolve('@deepseek-ai/dsh-tools/package.json', { paths: [installDir] });
   toolsPkg = join(dirname(manifest), 'lib', 'index.js');
+  const schemaManifest = require.resolve('@deepseek-ai/schemastery/package.json', { paths: [installDir] });
+  schemaPkg = join(dirname(schemaManifest), 'lib', 'index.mjs');
 } catch (error) {
   console.error('找不到本机 dsh-tools；DSH_INSTALL_DIR = ' + installDir + ' / ' + error.message);
   process.exit(2);
@@ -35,7 +38,10 @@ if (!existsSync(toolsPkg)) {
 }
 
 register(pathToFileURL(join(here, 'dsh-resolver.mjs')).href, {
-  data: { toolsModuleUrl: pathToFileURL(toolsPkg).href }
+  data: { modules: {
+    '@deepseek-ai/dsh-tools': pathToFileURL(toolsPkg).href,
+    '@deepseek-ai/schemastery': pathToFileURL(schemaPkg).href
+  } }
 });
 
 const dshTools = await import(pathToFileURL(toolsPkg).href);
@@ -57,6 +63,8 @@ console.log('\n[1] 模块形态');
 check('导出 name = lab-handoff', plugin.name === 'lab-handoff', plugin.name);
 check('导出 inject 包含 tools', Array.isArray(plugin.inject) && plugin.inject.includes('tools'), JSON.stringify(plugin.inject));
 check('导出 apply 函数', typeof plugin.apply === 'function');
+check('实验接力暴露可编辑的 DSH 配置', !!plugin.Config.dict?.gatewayUrl?.meta?.volatile);
+check('令牌字段标记为 secret', plugin.Config.dict?.cloudToken?.meta?.role === 'secret');
 
 console.log('\n[2] apply(ctx) 注册工具（真实 defineTool）');
 const registered = [];
@@ -74,10 +82,17 @@ const ctx = {
     return null;
   }
 };
-plugin.apply(ctx);
+const config = {
+  gatewayUrl: { get: () => 'http://127.0.0.1:8787' },
+  gatewayToken: { get: () => 'mock-gateway-token' },
+  cloudOwner: { get: () => 'mock-owner' },
+  cloudRepo: { get: () => 'mock-handoffs' },
+  cloudToken: { get: () => 'mock-cloud-token' }
+};
+plugin.apply(ctx, config);
 const names = registered.map((d) => d.name);
-check('注册 9 个工具', registered.length === 9, names.join(', '));
-for (const expected of ['handoff_init', 'handoff_attach', 'handoff_share', 'handoff_status', 'handoff_verify', 'handoff_review', 'handoff_comment', 'handoff_export', 'handoff_diff']) {
+check('注册 10 个工具', registered.length === 10, names.join(', '));
+for (const expected of ['handoff_init', 'handoff_attach', 'handoff_share', 'handoff_status', 'handoff_verify', 'handoff_review', 'handoff_comment', 'handoff_export', 'handoff_diff', 'handoff_cloud']) {
   check('包含 ' + expected, names.includes(expected));
 }
 for (const def of registered) {
@@ -204,9 +219,38 @@ try {
   const shared = await call('handoff_share', { file: withEvidence, channel: 'feishu', role: 'reviewer' });
   check('handoff_share 渲染出飞书卡片', shared.channel === 'feishu' && !!shared.payload.header && shared.payload.body.elements.length > 3);
   check('handoff_share 带上可信等级', /L[123]/.test(shared.level), shared.level);
-  check('没配置网关时不假装已发送', shared.sent === false && /HANDOFF_IM_URL/.test(shared.hint || ''));
+  check('预览操作不会发送', shared.sent === false && /配置消息网关/.test(shared.hint || ''));
   const qqShare = await call('handoff_share', { file: withEvidence, channel: 'qq', role: 'submitter' });
   check('handoff_share 也能渲染 QQ 键盘', qqShare.payload.msg_type === 2 && !!qqShare.payload.keyboard);
+  const originalFetch = globalThis.fetch;
+  let privateRepo = true;
+  let requests = 0;
+  try {
+    const contents = (await readFile(withEvidence)).toString('base64');
+    globalThis.fetch = async (url, options) => {
+      requests += 1;
+      if (url === 'http://127.0.0.1:8787/im/notify') {
+        const expected = createHmac('sha256', 'mock-gateway-token').update(options.body).digest('hex');
+        check('发送网关读取应用设置并签名', expected === options.headers['x-handoff-signature']);
+        return new Response('{}');
+      }
+      check('云端请求读取应用设置中的令牌', options.headers.Authorization === 'Bearer mock-cloud-token');
+      if (url.endsWith('/repos/mock-owner/mock-handoffs')) {
+        return Response.json({ private: privateRepo, permissions: { push: true } });
+      }
+      return Response.json({ content: contents, sha: 'mock-sha', path: 'handoffs/LHP-test.json' });
+    };
+    const notified = await call('handoff_share', { file: withEvidence, channel: 'feishu', to: 'example', send: true });
+    check('网关可从 DSH 设置发送', notified.sent === true);
+    const downloaded = await call('handoff_cloud', { action: 'pull', name: 'LHP-test.json', out: join(dir, 'downloaded.json') });
+    check('云端拉取写新文件', (await readFile(downloaded.file)).toString('base64') === contents);
+    privateRepo = false;
+    const earlierRequests = requests;
+    const refused = await call('handoff_cloud', { action: 'push', file: withEvidence }).then(() => false, error => /私有仓库/.test(error.message));
+    check('公开仓库停止推送', refused && requests === earlierRequests + 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 
   // ---- 读回确认 ----
   const readbackFile = join(dir, 'readback.json');

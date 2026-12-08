@@ -1,12 +1,13 @@
 {
   "name": "dsh-lab-handoff",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "实验接力：两人离线交接一轮实验结果的 DSH 插件与本地工作台",
+  "description": "实验接力：实验交接与复核的 DSH 插件",
   "license": "MIT",
   "main": "./plugin/index.mjs",
   "exports": {
     ".": "./plugin/index.mjs",
+    "./client": "./plugin/client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -30,12 +31,19 @@
     "verify:cloud": "node tools/verify-cloud.mjs",
     "build:sample": "node tools/gen-sample.mjs"
   },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
   "dsh": {
+    "client": {
+      "platform": "web"
+    },
     "bundle": {
       "patch": "./plugin/cordis.patch.yml"
     }
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
   }
 }

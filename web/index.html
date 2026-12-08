@@ -42,14 +42,10 @@
     <main class="layout" id="main">
       <aside class="rail" aria-label="交接状态">
         <div class="rail-block" id="appActions">
-          <h2>应用和消息</h2>
+          <h2>安装与分享</h2>
           <button class="btn btn-block" type="button" id="installApp">安装实验接力</button>
           <button class="btn btn-block" type="button" id="shareByMail" disabled>准备邮件</button>
           <p class="hint" id="appMessage">邮件先打开草稿，由你查看收件人与内容。</p>
-          <details>
-            <summary>订阅哪些消息</summary>
-            <p class="hint">需要提醒时，可请组内管理员为你订阅新复核、已回执或已确认。邮件只提醒状态，详细材料仍在交接包里。</p>
-          </details>
         </div>
         <details class="rail-block" data-fold="rail-status" data-keep-open>
           <summary class="eyebrow" data-icon="handoff">交接状态</summary>
@@ -73,7 +69,7 @@
         </details>
 
         <details class="rail-block" data-fold="rail-sign" data-fold-mobile>
-          <summary class="eyebrow" data-icon="sign">署名</summary>
+          <summary class="eyebrow" data-icon="sign">本轮署名</summary>
           <label class="field">
             <span>提交方</span>
             <input id="nameSubmitter" autocomplete="off" spellcheck="false" />
@@ -85,13 +81,13 @@
           <p class="hint">署名会写进每条记录，签名绑定姓名与内容。</p>
         </details>
 
-        <details class="rail-block" data-fold="rail-cloud" data-fold-mobile>
+        <details class="rail-block" data-fold="rail-cloud" data-fold-mobile hidden>
           <summary class="eyebrow" data-icon="cloud">云端 · GitHub 私有仓库</summary>
           <div id="cloudPanel"></div>
         </details>
 
         <details class="rail-block rail-demo" data-fold="rail-demo" data-fold-mobile>
-          <summary class="eyebrow" data-icon="demo">演示与设置</summary>
+          <summary class="eyebrow" data-icon="demo">演示样例</summary>
           <button type="button" class="btn btn-block" id="btnSampleA" data-icon="demo">载入演示 A · 待复核</button>
           <button type="button" class="btn btn-block" id="btnSampleB" data-icon="demo">载入演示 B · 已回执</button>
           <button type="button" class="btn btn-block" id="btnSampleC" data-icon="demo">载入演示 C · 另一份材料</button>

@@ -83,6 +83,8 @@ try {
   await page.getByRole('link', { name: '项目', exact: true }).click();
   await waitRoute('project');
   assert.equal(await page.getByRole('button', { name: '准备邮件' }).isEnabled(), true);
+  assert.equal(await page.locator('[data-fold=rail-cloud]').isVisible(), false);
+  assert.equal(await page.locator('#cloudPanel input').count(), 0);
 
   const initial = Sample.buildHandoff();
   const modified = Handoff.addReview(initial, {
